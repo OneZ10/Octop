@@ -184,6 +184,19 @@
   flex-shrink: 0;
 }
 
+/* Expert avatar sits inside the folder button so the disclosure mark keeps
+   its own 22px slot and never wraps onto a second line. */
+.minimalAgentAvatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+
 .minimalAgentChevronBtn {
   display: inline-flex;
   align-items: center;

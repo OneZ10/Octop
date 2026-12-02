@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Button, Dropdown, Input, Space, Switch } from "antd";
-import { MoreVertical, Pencil, Pin, Plus, Trash2 } from "lucide-react";
-import { useTranslation } from "react-i18next";
 import type { ChatMode } from "../../../api/modules/onemindChat";
 import { onemindThreadsApi } from "../../../api/modules/onemindThreads";
 import { useIsMobile } from "../../../hooks/useIsMobile";
 import ChatDockPanels from "../../Chat/components/ChatDockPanels";
 import { useChatDockPanel } from "../../Chat/hooks/useChatDockPanel";
 import { useCollapseThinking } from "../../Chat/hooks/useCollapseThinking";
-import chatStyles from "../../Chat/index.module.less";
 import ChatPanel from "./ChatPanel";
+import OnemindTitleBar from "./OnemindTitleBar";
 import type { SourceDoc } from "./CitationsBlock";
 import { storedToTurns, turnToStored } from "./threadMapping";
 import {
@@ -37,7 +34,6 @@ export default function OneMindChatEmbed({
   threadId: string | null;
   onNavigateThread: (id: string | null) => void;
 }) {
-  const { t } = useTranslation();
   const isMobile = useIsMobile();
   const [cur, setCur] = useState<string | null>(threadId);
   const [title, setTitle] = useState("");
@@ -176,98 +172,24 @@ export default function OneMindChatEmbed({
 
   return (
     <div className={styles.embedRoot}>
-      <header className={chatStyles.chatTitleBar}>
-        <div className={chatStyles.chatTitleLeft}>
-          {editing ? (
-            <Input
-              size="small"
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onPressEnter={commitRename}
-              onBlur={commitRename}
-              style={{ maxWidth: 260 }}
-            />
-          ) : (
-            <button
-              type="button"
-              className={styles.titleBtn}
-              onClick={() => {
-                setDraft(title);
-                setEditing(true);
-              }}
-            >
-              {title || t("onemind.chat.newChat")}
-            </button>
-          )}
-        </div>
-        <div className={chatStyles.chatTitleActions}>
-          <Space size={4}>
-            <Button
-              size="small"
-              type="text"
-              icon={<Plus size={15} />}
-              onClick={newChat}
-              title={t("onemind.chat.newChat")}
-            />
-            <Button
-              size="small"
-              type="text"
-              icon={<Pencil size={15} />}
-              disabled={!cur}
-              onClick={() => {
-                setDraft(title);
-                setEditing(true);
-              }}
-              title={t("onemind.chat.rename")}
-            />
-            <Dropdown
-              menu={{
-                items: [
-                  {
-                    key: "collapse-thinking",
-                    label: (
-                      <Space size={8}>
-                        <span>{t("onemind.chat.collapseThinking")}</span>
-                        <Switch
-                          size="small"
-                          checked={collapseThinking}
-                          onChange={(v) => setCollapseThinking(v)}
-                        />
-                      </Space>
-                    ),
-                  },
-                  {
-                    key: "pin",
-                    icon: <Pin size={14} />,
-                    label: pinned
-                      ? t("onemind.chat.unpinSession")
-                      : t("onemind.chat.pinSession"),
-                    disabled: !cur,
-                  },
-                  {
-                    key: "delete",
-                    icon: <Trash2 size={14} />,
-                    label: t("onemind.chat.delete"),
-                    danger: true,
-                    disabled: !cur,
-                  },
-                ],
-                onClick: ({ key }) => {
-                  if (key === "delete") deleteCurrent();
-                  if (key === "pin") togglePin();
-                },
-              }}
-            >
-              <Button
-                size="small"
-                type="text"
-                icon={<MoreVertical size={15} />}
-              />
-            </Dropdown>
-          </Space>
-        </div>
-      </header>
+      <OnemindTitleBar
+        title={title}
+        editing={editing}
+        draft={draft}
+        pinned={pinned}
+        canEdit={Boolean(cur)}
+        onBeginEdit={() => {
+          setDraft(title);
+          setEditing(true);
+        }}
+        onDraftChange={setDraft}
+        onCommitEdit={commitRename}
+        onCancelEdit={() => setEditing(false)}
+        onTogglePin={togglePin}
+        onDelete={deleteCurrent}
+        collapseThinking={collapseThinking}
+        onToggleCollapseThinking={() => setCollapseThinking(!collapseThinking)}
+      />
       <div
         className={styles.body}
         style={{ flexDirection: dock.dockMode === "bottom" ? "column" : "row" }}

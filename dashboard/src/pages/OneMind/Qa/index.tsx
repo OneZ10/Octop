@@ -1,14 +1,6 @@
-﻿import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button, Dropdown, Input, Space, Switch } from "antd";
-import {
-  Database,
-  MessagesSquare,
-  MoreVertical,
-  Pencil,
-  Pin,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Alert, Button } from "antd";
+import { Database, MessagesSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import {
@@ -23,6 +15,7 @@ import { useChatDockPanel } from "../../Chat/hooks/useChatDockPanel";
 import { useCollapseThinking } from "../../Chat/hooks/useCollapseThinking";
 import chatStyles from "../../Chat/index.module.less";
 import ChatPanel from "./ChatPanel";
+import OnemindTitleBar from "./OnemindTitleBar";
 import type { SourceDoc } from "./CitationsBlock";
 import { storedToTurns, turnToStored } from "./threadMapping";
 import {
@@ -216,123 +209,52 @@ export default function OneMindQaPage() {
 
   return (
     <div className={`${chatStyles.chatPage} ${styles.qaPage}`}>
-      <header className={chatStyles.chatTitleBar}>
-        <div className={chatStyles.chatTitleLeft}>
-          {editing ? (
-            <Input
-              size="small"
-              autoFocus
-              value={draft}
-              onChange={(e) => setDraft(e.target.value)}
-              onPressEnter={commitRename}
-              onBlur={commitRename}
-              style={{ maxWidth: 260 }}
-            />
-          ) : (
-            <button
-              type="button"
-              className={styles.titleBtn}
-              onClick={() => {
-                setDraft(title);
-                setEditing(true);
-              }}
-            >
-              {title || t("onemind.chat.newChat")}
-            </button>
-          )}
-        </div>
-        <PillSegmented
-          size="md"
-          ariaLabel={t("onemind.qaTitle")}
-          value={mode}
-          onChange={switchMode}
-          options={[
-            {
-              label: t("onemind.kbflowTitle"),
-              value: "kbflow",
-              icon: <MessagesSquare size={15} />,
-            },
-            {
-              label: t("onemind.chatbiTitle"),
-              value: "chatbi",
-              icon: <Database size={15} />,
-            },
-          ]}
-        />
-        <div className={chatStyles.chatTitleActions}>
-          <Space size={4}>
-            <Button
-              size="small"
-              type="text"
-              icon={<Plus size={15} />}
-              onClick={newChat}
-              title={t("onemind.chat.newChat")}
-            />
-            <Button
-              size="small"
-              type="text"
-              icon={<Pencil size={15} />}
-              disabled={!threadId}
-              onClick={() => {
-                setDraft(title);
-                setEditing(true);
-              }}
-              title={t("onemind.chat.rename")}
-            />
-            <Dropdown
-              menu={{
-                items: [
-                  {
-                    key: "collapse-thinking",
-                    label: (
-                      <Space size={8}>
-                        <span>{t("onemind.chat.collapseThinking")}</span>
-                        <Switch
-                          size="small"
-                          checked={collapseThinking}
-                          onChange={(v) => setCollapseThinking(v)}
-                        />
-                      </Space>
-                    ),
-                  },
-                  {
-                    key: "pin",
-                    icon: <Pin size={14} />,
-                    label: pinned
-                      ? t("onemind.chat.unpinSession")
-                      : t("onemind.chat.pinSession"),
-                    disabled: !threadId,
-                  },
-                  {
-                    key: "delete",
-                    icon: <Trash2 size={14} />,
-                    label: t("onemind.chat.delete"),
-                    danger: true,
-                    disabled: !threadId,
-                  },
-                ],
-                onClick: ({ key }) => {
-                  if (key === "delete") deleteCurrent();
-                  if (key === "pin" && threadId) {
-                    void onemindThreadsApi.get(threadId).then((f) => {
-                      const next = !f.pinned;
-                      void onemindThreadsApi
-                        .patch(threadId, { pinned: next })
-                        .then(() => setPinned(next));
-                    });
-                  }
-                },
-              }}
-            >
-              <Button
-                size="small"
-                type="text"
-                icon={<MoreVertical size={15} />}
-              />
-            </Dropdown>
-          </Space>
-        </div>
-      </header>
+      <OnemindTitleBar
+        title={title}
+        editing={editing}
+        draft={draft}
+        pinned={pinned}
+        canEdit={Boolean(threadId)}
+        sideSlot={
+          <PillSegmented
+            size="md"
+            ariaLabel={t("onemind.qaTitle")}
+            value={mode}
+            onChange={switchMode}
+            options={[
+              {
+                label: t("onemind.kbflowTitle"),
+                value: "kbflow",
+                icon: <MessagesSquare size={15} />,
+              },
+              {
+                label: t("onemind.chatbiTitle"),
+                value: "chatbi",
+                icon: <Database size={15} />,
+              },
+            ]}
+          />
+        }
+        onBeginEdit={() => {
+          setDraft(title);
+          setEditing(true);
+        }}
+        onDraftChange={setDraft}
+        onCommitEdit={commitRename}
+        onCancelEdit={() => setEditing(false)}
+        onTogglePin={() => {
+          if (!threadId) return;
+          void onemindThreadsApi.get(threadId).then((f) => {
+            const next = !f.pinned;
+            void onemindThreadsApi
+              .patch(threadId, { pinned: next })
+              .then(() => setPinned(next));
+          });
+        }}
+        onDelete={deleteCurrent}
+        collapseThinking={collapseThinking}
+        onToggleCollapseThinking={() => setCollapseThinking(!collapseThinking)}
+      />
       {!configured ? (
         <Alert
           type="warning"
