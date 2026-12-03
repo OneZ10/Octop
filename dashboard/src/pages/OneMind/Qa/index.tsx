@@ -1,12 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, Button } from "antd";
 import { Database, MessagesSquare } from "lucide-react";
 import { useTranslation } from "react-i18next";
-import { useNavigate, useSearchParams } from "react-router-dom";
-import {
-  connectorsApi,
-  type ConnectorInstance,
-} from "../../../api/modules/connectors";
+import { useSearchParams } from "react-router-dom";
 import type { ChatMode } from "../../../api/modules/onemindChat";
 import { onemindThreadsApi } from "../../../api/modules/onemindThreads";
 import { useIsMobile } from "../../../hooks/useIsMobile";
@@ -38,7 +33,6 @@ const bumpRail = () =>
  */
 export default function OneMindQaPage() {
   const { t } = useTranslation();
-  const navigate = useNavigate();
   const isMobile = useIsMobile();
   const [params, setParams] = useSearchParams();
   const [mode, setMode] = useState<ChatMode>(
@@ -49,7 +43,6 @@ export default function OneMindQaPage() {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const [pinned, setPinned] = useState(false);
-  const [instances, setInstances] = useState<ConnectorInstance[]>([]);
   const dock = useChatDockPanel(isMobile, null);
   const [collapseThinking, setCollapseThinking] = useCollapseThinking(false);
   const threadIdRef = useRef<string | null>(threadId);
@@ -166,18 +159,6 @@ export default function OneMindQaPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, paramThread, paramNew]);
 
-  useEffect(() => {
-    connectorsApi
-      .listInstances()
-      .then(setInstances)
-      .catch(() => setInstances([]));
-  }, []);
-
-  const kind = mode === "kbflow" ? "onemind-kbflow" : "onemind-chatbi";
-  const configured = instances.some(
-    (i) => i.kind === kind && i.has_credentials,
-  );
-
   const switchMode = (m: ChatMode) => {
     setMode(m);
     setParams({ mode: m }, { replace: true });
@@ -255,19 +236,6 @@ export default function OneMindQaPage() {
         collapseThinking={collapseThinking}
         onToggleCollapseThinking={() => setCollapseThinking(!collapseThinking)}
       />
-      {!configured ? (
-        <Alert
-          type="warning"
-          showIcon
-          message={t("onemind.notConfigured")}
-          action={
-            <Button size="small" onClick={() => navigate("/connectors")}>
-              {t("onemind.setupConnector")}
-            </Button>
-          }
-          style={{ margin: "0 16px 8px" }}
-        />
-      ) : null}
       <div
         className={styles.body}
         style={{ flexDirection: dock.dockMode === "bottom" ? "column" : "row" }}

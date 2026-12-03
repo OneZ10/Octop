@@ -280,7 +280,10 @@ def test_resolve_creds_missing_raises() -> None:
         def __init__(self, **kwargs: Any) -> None:
             pass
 
-        def list_visible_instances(self, *a: Any, **k: Any) -> list:
+        def list_user_instances(self, *a: Any, **k: Any) -> list:
+            return []
+
+        def list_kind_instances(self, *a: Any, **k: Any) -> list:
             return [_Row()]
 
         def decrypt(self, instance_id: str) -> dict:
@@ -485,7 +488,40 @@ def test_resolve_creds_uses_shared_instance_of_another_user(tmp_path: Path) -> N
     assert creds["api_key"] == "shared-key"
 
 
-def test_resolve_creds_ignores_private_instance_of_another_user(tmp_path: Path) -> None:
+def test_resolve_creds_uses_private_instance_of_another_user(tmp_path: Path) -> None:
+    """The QA menus are wired to the platform connectors, not to expert binding.
+
+    Ownership and the shared flag must not gate them: whoever configured kbflow
+    serves every signed-in user.
+    """
     server, user = _shared_connector_server(tmp_path, shared=False)
-    with pytest.raises(OctopError):
-        onemind_chat._resolve_creds(server, user, "onemind-kbflow")  # type: ignore[arg-type]
+    creds = onemind_chat._resolve_creds(server, user, "onemind-kbflow")  # type: ignore[arg-type]
+    assert creds["base_url"] == "http://kb.internal/api-kbflow/v1"
+    assert creds["api_key"] == "shared-key"
+
+
+def test_resolve_creds_prefers_own_instance(tmp_path: Path) -> None:
+    """A personal endpoint still wins over someone else's platform instance."""
+    server, user = _shared_connector_server(tmp_path, shared=True)
+    repo = server.services.repos.connector_repo
+    svc = ConnectorService(
+        repo=repo,
+        secret_repo=server.services.secret_repo,
+        settings_repo=server.services.settings_repo,
+        config=server.services.config,
+    )
+    repo.create(
+        instance_id="kb-guest",
+        user_id=2,
+        kind="onemind-kbflow",
+        display_name="Guest Knowledge QA",
+        mcp_server_name="onemind-kbflow__kb-guest",
+        shared=False,
+    )
+    svc.encrypt_and_store(
+        instance_id="kb-guest",
+        payload={"base_url": "http://guest.internal/api-kbflow/v1", "api_key": "own-key"},
+    )
+    creds = onemind_chat._resolve_creds(server, user, "onemind-kbflow")  # type: ignore[arg-type]
+    assert creds["base_url"] == "http://guest.internal/api-kbflow/v1"
+    assert creds["api_key"] == "own-key"

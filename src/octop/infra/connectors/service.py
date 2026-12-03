@@ -107,6 +107,27 @@ def list_visible_connector_instances(
     return rows
 
 
+def list_kind_connector_instances(
+    repo: ConnectorRepo,
+    kind: str,
+    *,
+    active_only: bool = False,
+    with_credentials: bool = False,
+) -> list[ConnectorRow]:
+    """List every instance of *kind*, ignoring ownership and share visibility.
+
+    Only for features that the product wires to a single platform connector
+    regardless of who configured it (the OneMind QA menus). Ordinary connector
+    pickers must use :func:`list_visible_connector_instances`.
+    """
+    rows = repo.list_by_kind(kind)
+    if active_only:
+        rows = [r for r in rows if r.status == "active"]
+    if with_credentials:
+        rows = [r for r in rows if r.has_credentials]
+    return rows
+
+
 class ConnectorService:
     def __init__(
         self,
@@ -146,6 +167,21 @@ class ConnectorService:
         return list_visible_connector_instances(
             self._repo,
             user_id,
+            active_only=active_only,
+            with_credentials=with_credentials,
+        )
+
+    def list_kind_instances(
+        self,
+        kind: str,
+        *,
+        active_only: bool = False,
+        with_credentials: bool = False,
+    ) -> list[ConnectorRow]:
+        """Every instance of *kind*, ignoring owner and share visibility."""
+        return list_kind_connector_instances(
+            self._repo,
+            kind,
             active_only=active_only,
             with_credentials=with_credentials,
         )

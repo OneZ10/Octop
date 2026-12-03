@@ -49,15 +49,26 @@ def _connector_service(server: Any) -> ConnectorService:
 
 
 def _resolve_creds(server: OctopServer, user: User, kind: str) -> dict[str, Any]:
+    """Pick the credentials one OneMind QA menu talks to.
+
+    The menus are product-wired to the platform connectors, not to the expert
+    connector binding: whoever configured kbflow/chatbi (usually the admin) makes
+    them available to every signed-in user. A personal instance still wins so a
+    user who configured their own endpoint does not get redirected.
+    """
     svc = _connector_service(server)
-    # A connector configured by an admin as shared must serve non-owner users too;
-    # owned instances still win because they are listed first.
-    rows = svc.list_visible_instances(user.id, active_only=True, with_credentials=True)
-    for row in rows:
-        if row.kind == kind:
-            creds = svc.decrypt(row.instance_id)
-            if creds.get("base_url") and creds.get("api_key"):
-                return creds
+    candidates = [
+        *svc.list_user_instances(user.id, active_only=True, with_credentials=True),
+        *svc.list_kind_instances(kind, active_only=True, with_credentials=True),
+    ]
+    seen: set[str] = set()
+    for row in candidates:
+        if row.kind != kind or row.instance_id in seen:
+            continue
+        seen.add(row.instance_id)
+        creds = svc.decrypt(row.instance_id)
+        if creds.get("base_url") and creds.get("api_key"):
+            return creds
     raise OctopError(
         ErrorCode.NOT_FOUND,
         f"no configured {kind} connector instance",

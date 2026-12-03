@@ -47,12 +47,20 @@ def test_baseline_is_settings_group() -> None:
     assert {
         key
         for key, perm in PERMISSIONS.items()
-        if perm.assignable and perm.category in {"settings", "nav"}
+        if perm.assignable and perm.category in {"settings", "nav", "onemind"}
     } == BASELINE_PERMISSIONS
     assert BASELINE_PERMISSIONS
     assert "experts" in BASELINE_PERMISSIONS
     assert "tasks" in BASELINE_PERMISSIONS
     assert "token_usage" in BASELINE_PERMISSIONS
+    # The OneMind menus are product-default: the QA page reaches the shared
+    # kbflow/chatbi connectors itself, independent of expert connector binding.
+    assert {
+        "onemind_qa",
+        "onemind_write",
+        "onemind_review",
+        "onemind_analysis",
+    } <= BASELINE_PERMISSIONS
 
 
 def test_categories_match_nav_groups() -> None:

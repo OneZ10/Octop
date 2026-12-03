@@ -2630,6 +2630,13 @@ _PERSONALIZATION_TAB_PERMISSIONS = (
 _PERSONALIZATION_TAB_PERMISSIONS_FLAG = "granted_personalization_tab_permissions"
 _BRIDGE_PERMISSIONS = ("bridge",)
 _BRIDGE_PERMISSIONS_FLAG = "granted_bridge_permission"
+_ONEMIND_PERMISSIONS = (
+    "onemind_qa",
+    "onemind_write",
+    "onemind_review",
+    "onemind_analysis",
+)
+_ONEMIND_PERMISSIONS_FLAG = "granted_onemind_permissions"
 
 
 def _parse_perm_list(raw: Any) -> list[str] | None:
@@ -2731,6 +2738,16 @@ def _grant_personalization_tab_permissions(db: DatabasePool) -> None:
 def _grant_bridge_permission(db: DatabasePool) -> None:
     """Grant cloud-collab once; /bridge used to be ungated for every signed-in user."""
     _grant_permission_keys_once(db, _BRIDGE_PERMISSIONS, _BRIDGE_PERMISSIONS_FLAG)
+
+
+def _grant_onemind_permissions(db: DatabasePool) -> None:
+    """Grant the four OneMind menus once to existing non-admin accounts.
+
+    They used to be role-gated, so nothing but the OneMind SSO template carried
+    them. The QA page now reaches the shared kbflow/chatbi connectors itself, so
+    every existing role keeps its menus after the template default changes.
+    """
+    _grant_permission_keys_once(db, _ONEMIND_PERMISSIONS, _ONEMIND_PERMISSIONS_FLAG)
 
 
 _PAGE_TAB_EXPANSIONS_FLAG = "expanded_page_tab_permissions_v1"
@@ -2884,5 +2901,6 @@ def run_migrations(db: DatabasePool) -> None:
     _grant_default_nav_permissions(db)
     _grant_personalization_tab_permissions(db)
     _grant_bridge_permission(db)
+    _grant_onemind_permissions(db)
     _expand_page_tab_permissions(db)
     _repair_connector_text_credentials(db)

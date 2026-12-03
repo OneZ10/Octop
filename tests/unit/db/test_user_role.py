@@ -50,6 +50,44 @@ def test_seeded_roles_leave_existing_users_unchanged(tmp_path: Path) -> None:
     assert again.role == "user"
 
 
+def test_existing_roles_gain_onemind_menus_once(tmp_path: Path) -> None:
+    """A pre-existing database keeps its menus after the template default changed."""
+    db = SqlitePool(tmp_path / "octop.db")
+    run_migrations(db)
+    legacy = json.dumps(["experts", "tasks", "token_usage", "skills"])
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE user_role SET permissions = ? WHERE user_role_id = 'user'",
+            (legacy,),
+        )
+        conn.execute(
+            "INSERT INTO users(username, password_hash, role, permissions, created_at) "
+            "VALUES ('bob', 'x', 'user', ?, 1)",
+            (legacy,),
+        )
+        conn.execute("DELETE FROM settings WHERE key = 'granted_onemind_permissions'")
+
+    run_migrations(db)
+
+    roles = UserRoleRepo(db)
+    role = roles.get("user")
+    assert role is not None
+    for key in ("onemind_qa", "onemind_write", "onemind_review", "onemind_analysis"):
+        assert key in role.permissions
+        assert key in (UserRepo(db).get_by_username("bob").permissions or [])
+
+    # The flag makes it one-shot: a later removal sticks.
+    with db.transaction() as conn:
+        conn.execute(
+            "UPDATE user_role SET permissions = ? WHERE user_role_id = 'user'",
+            (legacy,),
+        )
+    run_migrations(db)
+    again = UserRoleRepo(db).get("user")
+    assert again is not None
+    assert "onemind_qa" not in again.permissions
+
+
 def test_policies_array_omits_disabled_names() -> None:
     raw = json.dumps([{"name": "token_quota", "value": "10"}, {"name": "max_agents", "value": ""}])
     assert parse_policies(raw) == [("token_quota", "10")]

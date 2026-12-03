@@ -60,7 +60,7 @@ PERMISSIONS: dict[str, PermissionDef] = {
     "experts": _p("experts", "nav", "专家", "Experts"),
     "tasks": _p("tasks", "nav", "自动化", "Automation"),
     "token_usage": _p("token_usage", "nav", "Token 统计", "Token usage"),
-    # --- onemind (OneMind platform pages; role-gated, not in baseline) ---
+    # --- onemind (OneMind platform pages; default-on like the nav pages) ---
     "onemind_qa": _p("onemind_qa", "onemind", "智能问答", "Smart Q&A"),
     "onemind_write": _p("onemind_write", "onemind", "智能编写", "Smart Writing"),
     "onemind_review": _p("onemind_review", "onemind", "智能审核", "Smart Review"),
@@ -502,10 +502,12 @@ PAGE_TAB_EXPANSIONS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
 
 # Pre-checked for new users. Stored explicitly — not granted unless written.
 # ``nav`` pages used to be open to everyone, so they stay in the default set.
+# The OneMind menus are product-default too: the QA page reaches the shared
+# kbflow/chatbi connectors on its own, independent of expert connector binding.
 BASELINE_PERMISSIONS: set[str] = {
     key
     for key, perm in PERMISSIONS.items()
-    if perm.assignable and perm.category in {"settings", "nav"}
+    if perm.assignable and perm.category in {"settings", "nav", "onemind"}
 }
 
 
