@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 
 from octop.api.routers import onemind_chat
+from octop.config import OctopConfig
+from octop.infra.connectors.service import ConnectorService
+from octop.infra.db.migrate import run_migrations
+from octop.infra.db.pool import SqlitePool
+from octop.infra.db.repos.connectors import ConnectorRepo
+from octop.infra.db.repos.secrets import SecretRepo
+from octop.infra.db.repos.settings import SettingsRepo
 from octop.infra.errors import OctopError
 
 CREDS_KB = {
@@ -271,7 +280,7 @@ def test_resolve_creds_missing_raises() -> None:
         def __init__(self, **kwargs: Any) -> None:
             pass
 
-        def list_user_instances(self, *a: Any, **k: Any) -> list:
+        def list_visible_instances(self, *a: Any, **k: Any) -> list:
             return [_Row()]
 
         def decrypt(self, instance_id: str) -> dict:
@@ -426,3 +435,57 @@ async def test_doc_preview_collects_image_urls(fake_http) -> None:
     assert result["images"] == {
         "abc.jpg": "http://127.0.0.1:8084/storage/file/x/file/auto/images/abc.jpg?X-Amz-Signature=img1"
     }
+
+
+def _shared_connector_server(tmp_path: Path, *, shared: bool) -> tuple[Any, Any]:
+    """A server whose only kbflow instance belongs to admin (user 1)."""
+    pool = SqlitePool(tmp_path / "octop.db")
+    run_migrations(pool)
+    with pool.transaction() as conn:
+        conn.execute(
+            "INSERT INTO users(id,username,password_hash,role,created_at) "
+            "VALUES (1,'admin','x','admin',1)"
+        )
+        conn.execute(
+            "INSERT INTO users(id,username,password_hash,role,created_at) "
+            "VALUES (2,'guest','x','user',1)"
+        )
+    repo = ConnectorRepo(pool)
+    repo.create(
+        instance_id="kb-admin",
+        user_id=1,
+        kind="onemind-kbflow",
+        display_name="Knowledge QA",
+        mcp_server_name="onemind-kbflow__kb-admin",
+        shared=shared,
+    )
+    secret_repo = SecretRepo(pool)
+    settings_repo = SettingsRepo(pool)
+    config = OctopConfig()
+    svc = ConnectorService(
+        repo=repo, secret_repo=secret_repo, settings_repo=settings_repo, config=config
+    )
+    svc.encrypt_and_store(
+        instance_id="kb-admin",
+        payload={"base_url": "http://kb.internal/api-kbflow/v1", "api_key": "shared-key"},
+    )
+
+    repos = SimpleNamespace(connector_repo=repo)
+    services = SimpleNamespace(
+        repos=repos, secret_repo=secret_repo, settings_repo=settings_repo, config=config
+    )
+    return SimpleNamespace(services=services), SimpleNamespace(id=2)
+
+
+def test_resolve_creds_uses_shared_instance_of_another_user(tmp_path: Path) -> None:
+    """A shared connector must serve non-owner users (regression: was 404)."""
+    server, user = _shared_connector_server(tmp_path, shared=True)
+    creds = onemind_chat._resolve_creds(server, user, "onemind-kbflow")  # type: ignore[arg-type]
+    assert creds["base_url"] == "http://kb.internal/api-kbflow/v1"
+    assert creds["api_key"] == "shared-key"
+
+
+def test_resolve_creds_ignores_private_instance_of_another_user(tmp_path: Path) -> None:
+    server, user = _shared_connector_server(tmp_path, shared=False)
+    with pytest.raises(OctopError):
+        onemind_chat._resolve_creds(server, user, "onemind-kbflow")  # type: ignore[arg-type]

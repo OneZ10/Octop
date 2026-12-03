@@ -50,7 +50,9 @@ def _connector_service(server: Any) -> ConnectorService:
 
 def _resolve_creds(server: OctopServer, user: User, kind: str) -> dict[str, Any]:
     svc = _connector_service(server)
-    rows = svc.list_user_instances(user.id, active_only=True, with_credentials=True)
+    # A connector configured by an admin as shared must serve non-owner users too;
+    # owned instances still win because they are listed first.
+    rows = svc.list_visible_instances(user.id, active_only=True, with_credentials=True)
     for row in rows:
         if row.kind == kind:
             creds = svc.decrypt(row.instance_id)

@@ -77,8 +77,29 @@ def list_user_connector_instances(
     active_only: bool = False,
     with_credentials: bool = False,
 ) -> list[ConnectorRow]:
-    """List connector instances for *user_id* with optional filters."""
+    """List connector instances owned by *user_id* with optional filters."""
     rows = repo.list_by_user(user_id)
+    if active_only:
+        rows = [r for r in rows if r.status == "active"]
+    if with_credentials:
+        rows = [r for r in rows if r.has_credentials]
+    return rows
+
+
+def list_visible_connector_instances(
+    repo: ConnectorRepo,
+    user_id: int,
+    *,
+    active_only: bool = False,
+    with_credentials: bool = False,
+) -> list[ConnectorRow]:
+    """List instances *user_id* may use: owned ones plus shared ones they can see.
+
+    Owned rows come first so callers that need "the best instance of kind X"
+    prefer a personal instance over a shared one.
+    """
+    rows = list(repo.list_visible(user_id))
+    rows.sort(key=lambda r: (r.user_id != user_id, r.display_name, r.instance_id))
     if active_only:
         rows = [r for r in rows if r.status == "active"]
     if with_credentials:
@@ -108,6 +129,21 @@ class ConnectorService:
         with_credentials: bool = False,
     ) -> list[ConnectorRow]:
         return list_user_connector_instances(
+            self._repo,
+            user_id,
+            active_only=active_only,
+            with_credentials=with_credentials,
+        )
+
+    def list_visible_instances(
+        self,
+        user_id: int,
+        *,
+        active_only: bool = False,
+        with_credentials: bool = False,
+    ) -> list[ConnectorRow]:
+        """Owned plus shared instances; owned ones first."""
+        return list_visible_connector_instances(
             self._repo,
             user_id,
             active_only=active_only,
