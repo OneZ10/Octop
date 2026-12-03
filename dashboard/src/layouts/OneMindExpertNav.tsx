@@ -14,7 +14,6 @@ import {
 import cx from "classnames";
 import { useAgent } from "../context/AgentContext";
 import type { OctopAgent } from "../context/AgentContext";
-import { ExpertIcon } from "../pages/Experts/components/iconForName";
 import ExpertNameLabel from "../pages/Chat/components/ExpertNameLabel";
 import ExpertNavActions, {
   ExpertPinMark,
@@ -287,20 +286,6 @@ export default function OneMindExpertNav({
                 className={styles.minimalAgentFolderBtn}
                 onClick={() => openMode(mode)}
               >
-                <span
-                  className={styles.minimalAgentAvatar}
-                  style={{
-                    color: agent.color || "var(--fn-text-tertiary)",
-                    background: `${agent.color || "#6366f1"}14`,
-                  }}
-                  aria-hidden
-                >
-                  <ExpertIcon
-                    iconUrl={agent.icon_url}
-                    iconName={agent.icon_name}
-                    size={agent.icon_url?.trim() ? 20 : 13}
-                  />
-                </span>
                 <span className={styles.agentNameCluster}>
                   <ExpertNameLabel
                     name={agent.name}

@@ -288,24 +288,35 @@ export const send = (
                 },
               }),
             );
-          } else {
-            setAnswer((m) => {
-              const blocks = m.contentBlocks ?? [];
-              const tb = blocks.find((b) => b.type === "thinking");
-              const line = `${label}${content ? ": " + content : ""}\n`;
-              const think = (tb?.content ?? "") + line;
-              const text =
-                blocks.find((b) => b.type === "text")?.content ??
-                m.content ??
-                "";
-              return {
+          } else if (label || content) {
+            // Non-tool progress steps (retrieval, planning, generation …) are
+            // surfaced as their own collapsible process rows instead of being
+            // appended to the thinking block, so the reasoning summary and the
+            // intermediate steps stay separately foldable.
+            const callId = `${step || "step"}-${label}-${turnId}`;
+            upsertTool(
+              callId,
+              (m) => ({
                 ...m,
-                contentBlocks: [
-                  { type: "thinking", content: think },
-                  { type: "text", content: text },
-                ],
-              };
-            });
+                status: phase === "done" ? "done" : "streaming",
+                toolData: {
+                  ...m.toolData,
+                  output: content || m.toolData?.output,
+                },
+              }),
+              () => ({
+                id: uid("tool"),
+                role: "tool",
+                content: "",
+                status: "streaming",
+                timestamp: Date.now(),
+                toolData: {
+                  name: step || "progress",
+                  displayName: label || step,
+                  callId,
+                },
+              }),
+            );
           }
         } else if (type === "tool_start") {
           const callId = String(evt.callId ?? "");

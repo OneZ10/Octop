@@ -18,6 +18,7 @@ import { usePathTabs } from "../../../hooks/usePathTabs";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import {
   PERSONALIZATION_TAB_PERMISSIONS,
+  navAllowed,
   userCanKey,
 } from "../../../utils/permissions";
 import { ownedExperts } from "../../../utils/sharedExpert";
@@ -151,6 +152,8 @@ export default function PersonalizationPage() {
       node
     );
 
+  const canCreateExpert = user === null || navAllowed(user, "experts");
+
   if (!loading && ownedAgents.length === 0 && !mcpAccessActive) {
     return (
       <PageShell
@@ -168,9 +171,11 @@ export default function PersonalizationPage() {
             </>
           }
         >
-          <Button type="primary" onClick={() => navigate("/experts")}>
-            {t("chat.createExpert")}
-          </Button>
+          {canCreateExpert ? (
+            <Button type="primary" onClick={() => navigate("/experts")}>
+              {t("chat.createExpert")}
+            </Button>
+          ) : null}
         </Empty>
       </PageShell>
     );

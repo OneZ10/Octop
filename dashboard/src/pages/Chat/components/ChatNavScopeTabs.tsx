@@ -2,7 +2,20 @@ import { useTranslation } from "react-i18next";
 import cx from "classnames";
 import { Plus } from "lucide-react";
 import { CHAT_NAV_SCOPES, type ChatNavScope } from "../utils/chatNavScope";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { navAllowed } from "../../../utils/permissions";
 import styles from "../index.module.less";
+
+/**
+ * Expert creation is an authoring action: it needs the ``experts`` menu. A
+ * role without it (an ordinary OneMind account) must not be offered a create
+ * entry anywhere in chat. Unknown user (still loading) keeps the entry so the
+ * first paint does not flicker it away and tests without a provider still work.
+ */
+function useCanCreateExpert(): boolean {
+  const user = useCurrentUser();
+  return user === null || navAllowed(user, "experts");
+}
 
 const NAV_SCOPE_LABELS: Record<
   ChatNavScope,
@@ -74,7 +87,9 @@ export function ChatNavCreateButton({
   onCreate: () => void;
 }) {
   const { t } = useTranslation();
+  const canCreateExpert = useCanCreateExpert();
   const action = NAV_CREATE_BUTTON[scope];
+  if (scope === "experts" && !canCreateExpert) return null;
   return (
     <button
       type="button"
@@ -96,8 +111,10 @@ export function ChatNavScopeEmpty({
   onCreate: () => void;
 }) {
   const { t } = useTranslation();
+  const canCreateExpert = useCanCreateExpert();
   const meta = NAV_SCOPE_LABELS[scope];
   const action = NAV_SCOPE_CREATE[scope];
+  const showCreate = scope !== "experts" || canCreateExpert;
   return (
     <div className={styles.sessionEmptyAgents}>
       <p className={styles.sessionEmptyAgentsTitle}>
@@ -108,13 +125,15 @@ export function ChatNavScopeEmpty({
           ? t(meta.hintKey)
           : t(meta.hintKey, meta.hintFallback)}
       </p>
-      <button
-        type="button"
-        className={styles.sessionEmptyAgentsLink}
-        onClick={onCreate}
-      >
-        {scope === "experts" ? t(action.key) : t(action.key, action.fallback)}
-      </button>
+      {showCreate ? (
+        <button
+          type="button"
+          className={styles.sessionEmptyAgentsLink}
+          onClick={onCreate}
+        >
+          {scope === "experts" ? t(action.key) : t(action.key, action.fallback)}
+        </button>
+      ) : null}
     </div>
   );
 }

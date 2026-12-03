@@ -43,8 +43,13 @@ vi.mock("../../../context/AgentContext", () => ({
 
 vi.mock("../../../hooks/useIsMobile", () => ({ useIsMobile: () => false }));
 
+// The empty state offers expert authoring, which needs the ``experts`` menu.
 vi.mock("../../../hooks/useCurrentUser", () => ({
-  useCurrentUser: () => ({ username: "newbie" }),
+  useCurrentUser: () => ({
+    username: "newbie",
+    role: "user",
+    permissions: ["experts"],
+  }),
 }));
 
 vi.mock("../../../utils/permissions", async (importOriginal) => ({

@@ -2617,7 +2617,9 @@ def _apply_sqlite_migration(db: DatabasePool, version: int, path: Path) -> None:
         conn.executescript(sql)
 
 
-_NAV_PAGE_PERMISSIONS = ("experts", "tasks", "token_usage")
+# ``experts`` is deliberately absent: expert authoring is opt-in now, and a
+# backfill that granted it would fight the revocation right below.
+_NAV_PAGE_PERMISSIONS = ("tasks", "token_usage")
 _NAV_PAGE_PERMISSIONS_FLAG = "granted_nav_page_permissions"
 _PERSONALIZATION_TAB_PERMISSIONS = (
     "skills",
@@ -2748,6 +2750,121 @@ def _grant_onemind_permissions(db: DatabasePool) -> None:
     every existing role keeps its menus after the template default changes.
     """
     _grant_permission_keys_once(db, _ONEMIND_PERMISSIONS, _ONEMIND_PERMISSIONS_FLAG)
+
+
+_REVOKED_AUTHORING_PERMISSIONS = (
+    "experts",
+    "skills",
+    "skill_builtin",
+    "skill_market",
+    "subagents",
+    "tools",
+    "agent_plugins",
+    "mbti",
+    "memory",
+)
+_REVOKED_AUTHORING_PERMISSIONS_FLAG = "revoked_expert_and_personalization_permissions"
+
+
+def _revoke_permission_keys_once(
+    db: DatabasePool,
+    keys: tuple[str, ...],
+    flag: str,
+) -> None:
+    """Remove ``keys`` once from existing non-admin accounts.
+
+    The mirror of ``_grant_permission_keys_once``: expert authoring and the
+    personalization tabs are no longer product defaults, so accounts seeded
+    with them lose them. Later re-grants stick — the settings flag stops this
+    from running again. Admins are skipped, and an empty permission list means
+    "all" for that role, so it is left alone.
+    """
+    if not _table_exists(db, "settings"):
+        return
+    with db.connect() as conn:
+        existing = conn.execute(
+            "SELECT value FROM settings WHERE key = ?",
+            (flag,),
+        ).fetchone()
+    if existing is not None:
+        return
+
+    def revoke(table: str, id_col: str, skip_where: str) -> None:
+        if not _table_exists(db, table):
+            return
+        with db.connect() as conn:
+            rows = conn.execute(
+                f"SELECT {id_col}, permissions FROM {table} WHERE {skip_where}"
+            ).fetchall()
+        updates: list[tuple[str, object]] = []
+        for row in rows:
+            current = _parse_perm_list(row[1])
+            if current is None:
+                continue
+            kept = [item for item in current if item not in keys]
+            if len(kept) != len(current):
+                updates.append((json.dumps(kept, ensure_ascii=False), row[0]))
+        if not updates:
+            return
+        with db.transaction() as conn:
+            for payload, pk in updates:
+                conn.execute(
+                    f"UPDATE {table} SET permissions = ? WHERE {id_col} = ?",
+                    (payload, pk),
+                )
+
+    # Only the two built-in templates. A custom role an admin deliberately
+    # granted authoring keys to keeps them; this migration is about defaults.
+    from octop.infra.auth.sso.providers.onemind import (  # noqa: PLC0415
+        ONEMIND_DEFAULT_ROLE_ID,
+    )
+
+    roles = f"'user', '{ONEMIND_DEFAULT_ROLE_ID}'"
+    revoke("users", "id", f"role IN ({roles})")
+    revoke("user_role", "id", f"user_role_id IN ({roles})")
+    with db.transaction() as conn:
+        if db.dialect == "postgresql":
+            conn.execute(
+                "INSERT INTO settings(key, value) VALUES (?, ?) ON CONFLICT (key) DO NOTHING",
+                (flag, "1"),
+            )
+        else:
+            conn.execute(
+                "INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)",
+                (flag, "1"),
+            )
+
+
+def _revoke_expert_and_personalization_permissions(db: DatabasePool) -> None:
+    """Drop expert authoring and personalization menus from existing accounts."""
+    _revoke_permission_keys_once(
+        db,
+        _REVOKED_AUTHORING_PERMISSIONS,
+        _REVOKED_AUTHORING_PERMISSIONS_FLAG,
+    )
+
+
+_ONEMIND_SHARED_AGENT_IDS = ("qa-chat", "bi-chat")
+
+
+def _ensure_onemind_shared_agents(db: DatabasePool) -> None:
+    """Expose the OneMind direct-connect experts to every account.
+
+    ``qa-chat`` / ``bi-chat`` are owner-scoped rows behind the OneMind QA page;
+    their conversations live in the per-user ``onemind_chat:<user_id>`` store,
+    not in agent threads. Marking them shared makes the roster (and therefore
+    the 历史对话 rail) list them for ordinary accounts without widening any
+    other expert. Idempotent and safe to re-run.
+    """
+    if not _table_exists(db, "agents"):
+        return
+    placeholders = ", ".join("?" for _ in _ONEMIND_SHARED_AGENT_IDS)
+    with db.transaction() as conn:
+        conn.execute(
+            f"UPDATE agents SET is_shared = 1, enabled = 1, updated_at = ? "
+            f"WHERE agent_id IN ({placeholders})",
+            (int(time.time()), *_ONEMIND_SHARED_AGENT_IDS),
+        )
 
 
 _PAGE_TAB_EXPANSIONS_FLAG = "expanded_page_tab_permissions_v1"
@@ -2899,8 +3016,12 @@ def run_migrations(db: DatabasePool) -> None:
     _ensure_care_push_reply_schema(db)
     _ensure_invite_redemptions_schema(db)
     _grant_default_nav_permissions(db)
-    _grant_personalization_tab_permissions(db)
+    # The personalization backfill is gone on purpose: those tabs are opt-in now,
+    # and granting them here — to every non-admin role, custom ones included —
+    # would undo the revocation for roles this migration must not touch.
     _grant_bridge_permission(db)
     _grant_onemind_permissions(db)
+    _revoke_expert_and_personalization_permissions(db)
+    _ensure_onemind_shared_agents(db)
     _expand_page_tab_permissions(db)
     _repair_connector_text_credentials(db)

@@ -518,25 +518,22 @@ async def test_new_directory_user_gets_the_preset_role_template(
     # Assert against the shipped preset values, not against a re-read of the same
     # helper the production path uses — otherwise a bug inside that helper is
     # invisible to this test.
+    # Expert authoring (``experts``) and the personalization tabs are opt-in:
+    # the preset template ships the portal menus and the personal pages only.
     assert sorted(row.permissions) == [
-        "agent_plugins",
         "bridge",
         "channels",
         "connector_builtin",
         "connector_custom",
         "connector_enabled",
-        "experts",
         "knowledge_bases",
-        "mbti",
-        "memory",
-        "skill_builtin",
-        "skill_market",
+        "onemind_analysis",
+        "onemind_qa",
+        "onemind_review",
+        "onemind_write",
         "skill_packages",
-        "skills",
-        "subagents",
         "tasks",
         "token_usage",
-        "tools",
     ]
     # The preset user template defines no policies; nothing extra may be applied.
     assert srv.services.user_policy_repo.list_for_user(row.id) == []

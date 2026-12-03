@@ -56,7 +56,7 @@ def test_nav_page_permissions_are_granted_once(tmp_path: Path) -> None:
         "SELECT permissions FROM users WHERE username = ?",
         ("ada",),
     )
-    assert ada == ["channels", "experts", "tasks", "token_usage"]
+    assert ada == ["channels", "tasks", "token_usage"]
     root = _perms(
         pool,
         "SELECT permissions FROM users WHERE username = ?",
@@ -68,7 +68,9 @@ def test_nav_page_permissions_are_granted_once(tmp_path: Path) -> None:
         "SELECT permissions FROM user_role WHERE user_role_id = ?",
         ("c_custom",),
     )
-    assert "experts" in custom and "tasks" in custom and "token_usage" in custom
+    assert "tasks" in custom and "token_usage" in custom
+    # Expert authoring is opt-in; the nav backfill must not grant it.
+    assert "experts" not in custom
     admin_role = _perms(
         pool,
         "SELECT permissions FROM user_role WHERE user_role_id = ?",

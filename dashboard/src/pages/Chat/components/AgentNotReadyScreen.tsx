@@ -7,6 +7,8 @@ import {
   formatAgentError,
   isAgentModelConfigError,
 } from "../../../utils/agentError";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { navAllowed } from "../../../utils/permissions";
 import styles from "../index.module.less";
 import ModelConfigEmpty from "./ModelConfigEmpty";
 
@@ -26,6 +28,11 @@ export default function AgentNotReadyScreen({
 }: AgentNotReadyScreenProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const user = useCurrentUser();
+  // Expert authoring is gated by the ``experts`` menu. A user without it (an
+  // ordinary OneMind account) sees the state, never a create/go-to-experts
+  // button that would land on a page they cannot open.
+  const canCreateExpert = user === null || navAllowed(user, "experts");
 
   if (loading) {
     return (
@@ -46,13 +53,15 @@ export default function AgentNotReadyScreen({
             {t("chat.noAgentsTitle")}
           </h1>
           <p className={styles.noAgentsEmptyHint}>{t("chat.noAgentsHint")}</p>
-          <Button
-            type="primary"
-            size="large"
-            onClick={() => navigate("/experts")}
-          >
-            {t("chat.createExpert")}
-          </Button>
+          {canCreateExpert ? (
+            <Button
+              type="primary"
+              size="large"
+              onClick={() => navigate("/experts")}
+            >
+              {t("chat.createExpert")}
+            </Button>
+          ) : null}
         </div>
       </div>
     );
@@ -134,11 +143,11 @@ export default function AgentNotReadyScreen({
                   : "chat.remoteExpert.reconnect",
               )}
             </Button>
-          ) : (
+          ) : canCreateExpert ? (
             <Button type="primary" onClick={() => navigate("/experts")}>
               {t("chat.goToExperts")}
             </Button>
-          )
+          ) : undefined
         }
       />
     </div>

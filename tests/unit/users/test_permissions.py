@@ -43,24 +43,35 @@ def test_user_has_permission_normal_hit_and_miss() -> None:
     assert user_has_permission(u, "unknown_key") is False
 
 
-def test_baseline_is_settings_group() -> None:
+def test_baseline_is_explicit_whitelist() -> None:
+    """A new ordinary account starts with the portal, not authoring surfaces."""
     assert {
-        key
-        for key, perm in PERMISSIONS.items()
-        if perm.assignable and perm.category in {"settings", "nav", "onemind"}
-    } == BASELINE_PERMISSIONS
-    assert BASELINE_PERMISSIONS
-    assert "experts" in BASELINE_PERMISSIONS
-    assert "tasks" in BASELINE_PERMISSIONS
-    assert "token_usage" in BASELINE_PERMISSIONS
-    # The OneMind menus are product-default: the QA page reaches the shared
-    # kbflow/chatbi connectors itself, independent of expert connector binding.
-    assert {
+        "tasks",
+        "token_usage",
         "onemind_qa",
         "onemind_write",
         "onemind_review",
         "onemind_analysis",
-    } <= BASELINE_PERMISSIONS
+        "channels",
+        "connector_enabled",
+        "connector_builtin",
+        "connector_custom",
+        "skill_packages",
+        "knowledge_bases",
+        "bridge",
+    } == BASELINE_PERMISSIONS
+    # Expert authoring and the personalization tabs are opt-in, never default.
+    assert not BASELINE_PERMISSIONS & {
+        "experts",
+        "skills",
+        "skill_builtin",
+        "skill_market",
+        "subagents",
+        "tools",
+        "agent_plugins",
+        "mbti",
+        "memory",
+    }
 
 
 def test_categories_match_nav_groups() -> None:
@@ -88,7 +99,9 @@ def test_categories_match_nav_groups() -> None:
     assert not PERMISSIONS["connectors"].assignable
     assert "connectors" not in BASELINE_PERMISSIONS
     assert "connector_enabled" in BASELINE_PERMISSIONS
-    assert "skill_builtin" in BASELINE_PERMISSIONS
+    # Personalization tabs (the skills family included) are opt-in now.
+    assert "skill_builtin" not in BASELINE_PERMISSIONS
+    assert "skill_packages" in BASELINE_PERMISSIONS
     assert "bridge" in BASELINE_PERMISSIONS
     assert PERMISSIONS["skills"].page == "personalization"
     assert PERMISSIONS["agent_plugins"].page == "personalization"

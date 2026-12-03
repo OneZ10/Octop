@@ -167,7 +167,16 @@ export default function ChatSidebarPanel({
     return { sessions: sorted.slice(0, limit), hasMore: sorted.length > limit };
   }, []);
 
-  const sessionList = navEmbedded ? (
+  // OneMind direct-connect threads live outside the native thread store, so the
+  // rail can only list them through MinimalAgentSessionNav's previewLoader.
+  // Use that nav whenever those experts are part of the roster, including the
+  // classic (non-minimal) layout, so 历史对话 shows their conversations too.
+  const hasOnemindAgents = scopedHistoryAgents.some(
+    (agent) => agent.agent_id === "qa-chat" || agent.agent_id === "bi-chat",
+  );
+  const useMinimalNav = navEmbedded || hasOnemindAgents;
+
+  const sessionList = useMinimalNav ? (
     <MinimalAgentSessionNav
       preserveOrder
       allowStoppedPreview

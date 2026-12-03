@@ -73,9 +73,13 @@ export default function ChatPanel({
         ) : null}
         {turns.map((turn, i) => (
           <div key={turn.id}>
-            <MessageBubble message={turn.user} />
+            <MessageBubble
+              message={turn.user}
+              agentId={agent?.agent_id ?? null}
+            />
             <AssistantTurnView
               messages={turn.messages}
+              agentId={agent?.agent_id ?? null}
               isStreaming={turn.streaming}
               isTurnInProgress={turn.streaming}
               afterLatestUser={i === turns.length - 1}

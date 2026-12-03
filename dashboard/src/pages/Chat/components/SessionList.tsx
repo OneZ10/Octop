@@ -39,6 +39,8 @@ import RemoteExpertHint from "./RemoteExpertHint";
 import TeamChatBadge from "./TeamChatBadge";
 import { isTeamAgent } from "../../../utils/teamAgent";
 import { useExpertSessionCatalog } from "../hooks/useExpertSessionCatalog";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
+import { navAllowed } from "../../../utils/permissions";
 import { useExpertSort } from "../hooks/useExpertSort";
 import { usePinnedExperts } from "../hooks/usePinnedExperts";
 import { useSessionWorkIds } from "../hooks/useSessionWorkIds";
@@ -648,6 +650,10 @@ export default function SessionList({
 }: SessionListProps) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const user = useCurrentUser();
+  // "Go to experts" is an authoring entry: hide it for roles without the
+  // ``experts`` menu instead of linking to a page they cannot open.
+  const canCreateExpert = user === null || navAllowed(user, "experts");
   const liveWorkingIds = useSessionWorkIds();
   const [searchQuery, setSearchQuery] = useState("");
   const [showingHidden, setShowingHidden] = useState(false);
@@ -937,13 +943,15 @@ export default function SessionList({
               <p className={styles.sessionEmptyAgentsText}>
                 {t("chat.noChattableAgentsHint")}
               </p>
-              <button
-                type="button"
-                className={styles.sessionEmptyAgentsLink}
-                onClick={() => navigate("/experts")}
-              >
-                {t("chat.goToExperts")}
-              </button>
+              {canCreateExpert ? (
+                <button
+                  type="button"
+                  className={styles.sessionEmptyAgentsLink}
+                  onClick={() => navigate("/experts")}
+                >
+                  {t("chat.goToExperts")}
+                </button>
+              ) : null}
             </div>
           ) : (
             <ChatNavScopeEmpty

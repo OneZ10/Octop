@@ -501,13 +501,30 @@ PAGE_TAB_EXPANSIONS: tuple[tuple[str, tuple[str, ...], bool], ...] = (
 )
 
 # Pre-checked for new users. Stored explicitly — not granted unless written.
-# ``nav`` pages used to be open to everyone, so they stay in the default set.
-# The OneMind menus are product-default too: the QA page reaches the shared
+# Explicit whitelist, not a category sweep. An ordinary account gets the menus it
+# needs to work the OneMind portal plus the personal pages it owns; nothing else.
+# ``experts`` and the personalization tabs (skills, subagents, tools, agent
+# plugins, MBTI, memory) are deliberately absent: they are expert-authoring
+# surfaces, so they are opt-in and never part of the default.
+# The OneMind menus stay product-default: the QA page reaches the shared
 # kbflow/chatbi connectors on its own, independent of expert connector binding.
 BASELINE_PERMISSIONS: set[str] = {
-    key
-    for key, perm in PERMISSIONS.items()
-    if perm.assignable and perm.category in {"settings", "nav", "onemind"}
+    # Ungrouped, non-authoring pages.
+    "tasks",
+    "token_usage",
+    # OneMind portal menus.
+    "onemind_qa",
+    "onemind_write",
+    "onemind_review",
+    "onemind_analysis",
+    # Personal data/connector pages an ordinary account still owns.
+    "channels",
+    "connector_enabled",
+    "connector_builtin",
+    "connector_custom",
+    "skill_packages",
+    "knowledge_bases",
+    "bridge",
 }
 
 
