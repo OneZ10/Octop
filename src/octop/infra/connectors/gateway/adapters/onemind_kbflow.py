@@ -162,6 +162,9 @@ def _kb_qa(creds: dict[str, Any], args: dict[str, Any]) -> dict[str, Any]:
         "app_id": _app_id(creds),
         "input": question,
         "stream": False,
+        # Required for the platform to persist this turn: without it a
+        # follow-up that passes ``conversation_id`` gets no prior context.
+        "enable_memory": True,
     }
     conversation_id = str(args.get("conversation_id") or "").strip()
     if conversation_id:

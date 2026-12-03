@@ -105,6 +105,12 @@ async def _kbflow_events(
         "app_id": creds.get("app_id"),
         "input": question,
         "stream": True,
+        # The platform only writes the conversation transcript (and therefore
+        # only replays earlier turns for the next question) when this flag is
+        # set on the request. Without it the platform still returns a
+        # conversation_id, but that conversation stays empty, so every turn
+        # answers with no knowledge of the previous ones.
+        "enable_memory": True,
     }
     if conversation_id:
         body["conversation_id"] = conversation_id

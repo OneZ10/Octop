@@ -127,6 +127,9 @@ def test_kb_qa_posts_non_streaming_and_extracts_answer(mock_http: Callable[..., 
         "app_id": "app-1",
         "input": "监理规范?",
         "stream": False,
+        # The platform only persists a turn (so the next turn can replay it)
+        # when the request asks for memory.
+        "enable_memory": True,
         "conversation_id": "conv-0",
     }
     assert calls[0].headers["authorization"] == "Bearer app-test-key"

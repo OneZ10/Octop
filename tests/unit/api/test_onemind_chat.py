@@ -216,6 +216,9 @@ async def test_kbflow_events_streams_delta_and_citations(fake_http) -> None:
     assert evts[3]["conversation_id"] == "conv-1"
     assert fake_http.captured["url"].endswith("/kb_qa/site/responses")
     assert fake_http.captured["json"]["app_id"] == "app-1"
+    # Without enable_memory the platform returns a conversation_id but stores
+    # nothing, so follow-up turns lose all context.
+    assert fake_http.captured["json"]["enable_memory"] is True
     assert fake_http.captured["headers"]["Authorization"] == "Bearer app-test"
 
 
