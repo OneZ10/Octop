@@ -1,8 +1,9 @@
-﻿import {
+import {
   streamOnemindChat,
   type ChatMode,
 } from "../../../api/modules/onemindChat";
 import type { ChatMessage } from "../../Chat/hooks/sseHelpers";
+import { splitChatbiStream } from "./onemindStreamParse";
 import type {
   ChatResult,
   Citation,
@@ -234,26 +235,16 @@ export const send = (
           const text = String(evt.text ?? "");
           if (mode === "chatbi") {
             st.raw += text;
-            const raw = st.raw;
-            const close = raw.indexOf("</think>");
-            let think = "";
-            let answerText = raw;
-            if (close >= 0) {
-              think = raw.slice(0, close).replace(/^<think>/, "");
-              answerText = raw.slice(close + "</think>".length);
-            } else if (raw.startsWith("<think>")) {
-              think = raw.slice("<think>".length);
-              answerText = "";
-            }
+            const { think, answer: answerText } = splitChatbiStream(st.raw);
             setAnswer((m) => ({
               ...m,
               content: answerText,
-              contentBlocks: think
-                ? [
-                    { type: "thinking", content: think },
-                    { type: "text", content: answerText },
-                  ]
-                : [{ type: "text", content: answerText }],
+              contentBlocks: [
+                ...(think
+                  ? [{ type: "thinking" as const, content: think }]
+                  : []),
+                { type: "text" as const, content: answerText },
+              ],
             }));
           } else {
             setAnswer((m) => ({ ...m, content: (m.content ?? "") + text }));
