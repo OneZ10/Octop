@@ -22,3 +22,16 @@ export function splitChatbiStream(raw: string): {
   }
   return { think: raw.replace(/^<think>/, ""), answer: "" };
 }
+
+/**
+ * Settle a finished ChatBI stream. A reply that never sent `</think>` has no
+ * reasoning prefix at all, so its whole buffer is the answer — keeping it in
+ * the thinking fold would hide the entire reply behind the collapse toggle.
+ */
+export function finalizeChatbiStream(raw: string): {
+  think: string;
+  answer: string;
+} {
+  if (raw.includes("</think>")) return splitChatbiStream(raw);
+  return { think: "", answer: raw };
+}

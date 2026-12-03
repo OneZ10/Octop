@@ -3,7 +3,7 @@ import {
   type ChatMode,
 } from "../../../api/modules/onemindChat";
 import type { ChatMessage } from "../../Chat/hooks/sseHelpers";
-import { splitChatbiStream } from "./onemindStreamParse";
+import { finalizeChatbiStream, splitChatbiStream } from "./onemindStreamParse";
 import type {
   ChatResult,
   Citation,
@@ -117,14 +117,32 @@ const finish = (s: StreamState, turnId: string) => {
   s.finished = true;
   s.streaming = false;
   s.controller = null;
+  // ChatBI keeps the buffer in the thinking fold until it closes with
+  // `</think>`. A reply that never sends the tag has no reasoning prefix at
+  // all, so settle it here — otherwise the whole answer would stay hidden
+  // behind the collapsed process summary.
+  const settled =
+    s.mode === "chatbi" && s.raw ? finalizeChatbiStream(s.raw) : null;
   s.turns = s.turns.map((t) =>
     t.id === turnId
       ? {
           ...t,
           streaming: false,
-          messages: t.messages.map((m) =>
-            m.status === "streaming" ? { ...m, status: "done" } : m,
-          ),
+          messages: t.messages.map((m) => {
+            const next =
+              m.status === "streaming" ? { ...m, status: "done" as const } : m;
+            if (!settled || next.role !== "assistant") return next;
+            return {
+              ...next,
+              content: settled.answer,
+              contentBlocks: [
+                ...(settled.think
+                  ? [{ type: "thinking" as const, content: settled.think }]
+                  : []),
+                { type: "text" as const, content: settled.answer },
+              ],
+            };
+          }),
         }
       : t,
   );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { splitChatbiStream } from "./onemindStreamParse";
+import { finalizeChatbiStream, splitChatbiStream } from "./onemindStreamParse";
 
 describe("splitChatbiStream", () => {
   it("keeps the streaming prefix out of the answer before </think> arrives", () => {
@@ -30,5 +30,17 @@ describe("splitChatbiStream", () => {
     const { think, answer } = splitChatbiStream("过程</think>");
     expect(think).toBe("过程");
     expect(answer).toBe("");
+  });
+
+  it("promotes a reply that never sent </think> to the answer on settle", () => {
+    const { think, answer } = finalizeChatbiStream("没有思考前缀的直接回答");
+    expect(think).toBe("");
+    expect(answer).toBe("没有思考前缀的直接回答");
+  });
+
+  it("keeps the split once the closing tag is present on settle", () => {
+    const { think, answer } = finalizeChatbiStream("过程</think>答案");
+    expect(think).toBe("过程");
+    expect(answer).toBe("答案");
   });
 });
