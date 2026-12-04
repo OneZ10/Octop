@@ -22,6 +22,7 @@ from octop.infra.db.repos.channels import ChannelRepo
 from octop.infra.db.repos.connectors import ConnectorRepo
 from octop.infra.db.repos.control_files import ControlFileRepo
 from octop.infra.db.repos.cron import CronJobRepo
+from octop.infra.db.repos.expert_push import ExpertPushRepo
 from octop.infra.db.repos.invites import InviteRepo
 from octop.infra.db.repos.knowledge import KnowledgeRepo
 from octop.infra.db.repos.proactive_care_config import ProactiveCareConfigRepo
@@ -89,6 +90,7 @@ class RepoBundle:
     auth_challenge_repo: AuthChallengeRepo
     profile_avatar_repo: ProfileAvatarRepo
     control_file_repo: ControlFileRepo
+    expert_push_repo: ExpertPushRepo
 
     @classmethod
     def from_pool(cls, db: DatabasePool) -> RepoBundle:
@@ -130,6 +132,7 @@ class RepoBundle:
             auth_challenge_repo=AuthChallengeRepo(db),
             profile_avatar_repo=ProfileAvatarRepo(db),
             control_file_repo=ControlFileRepo(db),
+            expert_push_repo=ExpertPushRepo(db),
         )
 
 
@@ -158,6 +161,14 @@ class SharedServices:
     @property
     def agent_repo(self) -> AgentRepo:
         return self.repos.agent_repo
+
+    @property
+    def user_group_repo(self) -> UserGroupRepo:
+        return self.repos.user_group_repo
+
+    @property
+    def user_group_member_repo(self) -> UserGroupMemberRepo:
+        return self.repos.user_group_member_repo
 
     @property
     def provider_repo(self) -> SealedProviderRepo:
@@ -226,6 +237,10 @@ class SharedServices:
     @property
     def published_expert_repo(self) -> PublishedExpertRepo:
         return self.repos.published_expert_repo
+
+    @property
+    def expert_push_repo(self) -> ExpertPushRepo:
+        return self.repos.expert_push_repo
 
     @property
     def knowledge_repo(self) -> KnowledgeRepo:

@@ -23,6 +23,8 @@ import {
 } from "../../../api/modules/expertMarket";
 import type { PublishedExpert } from "../../../api/modules/publishedExperts";
 import { PublishedExpertCard } from "./PublishedExpertCard";
+import PushExpertDrawer from "./PushExpertDrawer";
+import { useCurrentUser } from "../../../hooks/useCurrentUser";
 import { OctopEmptyMascot } from "../../../components/EmptyState";
 import { FadeInImg } from "../../../components/FadeInImg";
 import { CardSkeleton } from "../../../components/Skeleton";
@@ -93,6 +95,9 @@ export default function ExpertMarketTab({
   onPublishedChanged,
 }: ExpertMarketTabProps) {
   const { t } = useTranslation();
+  const currentUser = useCurrentUser();
+  const canPush = currentUser?.role === "admin";
+  const [pushExpert, setPushExpert] = useState<PublishedExpert | null>(null);
   const [items, setItems] = useState<MarketExpert[]>([]);
   const [scenes, setScenes] = useState<string[]>([]);
   const [activeScene, setActiveScene] = useState(MARKET_SCENE_FEATURED);
@@ -257,6 +262,7 @@ export default function ExpertMarketTab({
             key={expert.id}
             expert={expert}
             onInstall={onInstallPublished}
+            onPush={canPush ? setPushExpert : undefined}
           />
         ))}
       </div>
@@ -679,6 +685,12 @@ export default function ExpertMarketTab({
           </div>
         )}
       </Drawer>
+      <PushExpertDrawer
+        open={pushExpert !== null}
+        expert={pushExpert}
+        onClose={() => setPushExpert(null)}
+        onPushed={onPublishedChanged}
+      />
     </div>
   );
 }

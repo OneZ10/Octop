@@ -207,6 +207,57 @@ def test_missing_backend_leaves_unrestricted_users_alone(monkeypatch: pytest.Mon
     assert config == {}
 
 
+def test_default_root_uses_octop_home_and_username(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.users.resource_policy import resolve_user_workspace_root
+    from octop.infra.utils.paths import PathLayout
+
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
+    monkeypatch.delenv("OCTOP_PER_USER_ROOT", raising=False)
+    assert (
+        resolve_user_workspace_root(
+            _PolicyRepo(None), 7, username="alice", paths=PathLayout(tmp_path / "home")
+        )
+        == (tmp_path / "home" / "users" / "alice").as_posix()
+    )
+
+
+def test_per_user_root_env_overrides_default_but_not_explicit_policy(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.users.resource_policy import resolve_user_workspace_root
+    from octop.infra.utils.paths import PathLayout
+
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
+    monkeypatch.setenv("OCTOP_PER_USER_ROOT", str(tmp_path / "tenant-root"))
+    paths = PathLayout(tmp_path / "home")
+    expected = (tmp_path / "tenant-root" / "alice").as_posix()
+    assert (
+        resolve_user_workspace_root(_PolicyRepo(None), 7, username="alice", paths=paths) == expected
+    )
+    explicit = (tmp_path / "custom").as_posix()
+    assert (
+        resolve_user_workspace_root(_PolicyRepo(explicit), 7, username="alice", paths=paths)
+        == explicit
+    )
+
+
+def test_default_root_is_disabled_in_container(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from octop.infra.users.resource_policy import resolve_user_workspace_root
+    from octop.infra.utils.paths import PathLayout
+
+    monkeypatch.setenv("OCTOP_IN_CONTAINER", "1")
+    assert (
+        resolve_user_workspace_root(
+            _PolicyRepo(None), 7, username="alice", paths=PathLayout(tmp_path)
+        )
+        is None
+    )
+
+
 def test_update_does_not_invent_a_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("OCTOP_IN_CONTAINER", "0")
     jail = tmp_path / "jail"

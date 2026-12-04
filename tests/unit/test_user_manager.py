@@ -448,6 +448,44 @@ async def test_remove_deletes_db_and_dir(manager: UserManager, tmp_path: Path):
     assert manager.get("a") is None
 
 
+async def test_remove_rejects_shared_agents_before_deleting_anything(
+    manager: UserManager,
+) -> None:
+    user = await manager.create(username="a", password="TestPass12", role=Role.USER)
+    manager._services.agent_repo.create(agent_id="shared", user_id=user.id, name="Shared")
+    manager._services.agent_repo.set_shared("shared", True)
+
+    with pytest.raises(OctopError) as exc:
+        await manager.remove("a")
+
+    assert exc.value.code is ErrorCode.USER_SHARED_AGENTS_DELETE_BLOCKED
+    assert exc.value.details == {"agent_ids": ["shared"]}
+    assert manager.get("a") is not None
+    assert manager._services.agent_repo.get("shared") is not None
+
+
+async def test_remove_rejects_agents_referenced_by_a_team(
+    manager: UserManager,
+    tmp_path: Path,
+) -> None:
+    user = await manager.create(username="a", password="TestPass12", role=Role.USER)
+    other = await manager.create(username="b", password="TestPass12", role=Role.USER)
+    agents = manager._services.agent_repo
+    agents.create(agent_id="member", user_id=user.id, name="Member")
+    agents.create(agent_id="host", user_id=other.id, name="Host", kind="team")
+    manifest = tmp_path / ".octop" / "agents" / "host" / ".octop" / "manifest.json"
+    manifest.parent.mkdir(parents=True)
+    manifest.write_text('{"kind":"team","members":["member"]}', encoding="utf-8")
+
+    with pytest.raises(OctopError) as exc:
+        await manager.remove("a")
+
+    assert exc.value.code is ErrorCode.USER_SHARED_AGENTS_DELETE_BLOCKED
+    assert exc.value.details == {"agent_ids": ["member"], "team_ids": ["host"]}
+    assert agents.get("member") is not None
+    assert agents.get("host") is not None
+
+
 async def test_count(manager: UserManager):
     assert manager.count() == 0
     await manager.create(username="a", password="TestPass12", role=Role.USER)

@@ -7,6 +7,7 @@ import { message } from "@/utils/antdMessage";
 import { copyText } from "@/utils/copyText";
 
 import {
+  Archive,
   Copy,
   Pencil,
   Trash2,
@@ -52,7 +53,10 @@ import {
   isSharedExpertViewer,
 } from "../../../utils/sharedExpert";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import type { PublishedExpert } from "../../../api/modules/publishedExperts";
+import {
+  publishedExpertsApi,
+  type PublishedExpert,
+} from "../../../api/modules/publishedExperts";
 import PublishTemplateButton from "./PublishTemplateButton";
 import AgentMoreActions from "./AgentMoreActions";
 
@@ -257,6 +261,25 @@ export const AgentCard = memo(function AgentCard({
     }
   }, [agent.agent_id, agent.name, t, onDeleted]);
 
+  const pushedPushId = agent.pushed_by_user_id
+    ? agent.expert_push_id ?? null
+    : null;
+
+  const handleArchive = useCallback(async () => {
+    if (!pushedPushId) return;
+    try {
+      await publishedExpertsApi.archivePush(pushedPushId);
+      message.success(
+        t("experts.published.archiveSuccess", { name: agent.name }),
+      );
+      onDeleted(agent.agent_id);
+    } catch (error) {
+      message.error(
+        apiErrorMessage(error, t("experts.published.archiveFailed")),
+      );
+    }
+  }, [agent.agent_id, agent.name, pushedPushId, t, onDeleted]);
+
   const handleReload = useCallback(async () => {
     setActionLoading(true);
     try {
@@ -355,6 +378,9 @@ export const AgentCard = memo(function AgentCard({
                 owned
                 ownerName={agent.owner_username}
               />
+              {agent.pushed_by_user_id ? (
+                <Tag color="blue">{t("experts.published.pushedBadge")}</Tag>
+              ) : null}
               <RemoteExpertHint agent={agent} />
             </div>
             <div className={styles.agentCardIdRow}>
@@ -487,27 +513,52 @@ export const AgentCard = memo(function AgentCard({
                 </button>
               </Tooltip>
 
-              <Popconfirm
-                title={deleteConfirm.title}
-                description={deleteConfirm.description}
-                onConfirm={() => void handleDelete()}
-                okText={t("common.delete", "Delete")}
-                cancelText={t("common.cancel")}
-                okButtonProps={{ danger: true }}
-              >
-                <Tooltip
-                  title={t("common.delete", "Delete")}
-                  mouseEnterDelay={0.5}
+              {pushedPushId ? (
+                <Popconfirm
+                  title={t("experts.published.archiveConfirmTitle", {
+                    name: agent.name,
+                  })}
+                  description={t("experts.published.archiveConfirmHint")}
+                  onConfirm={() => void handleArchive()}
+                  okText={t("experts.published.archive")}
+                  cancelText={t("common.cancel")}
                 >
-                  <button
-                    type="button"
-                    className={styles.agentCard2DelBtn}
-                    aria-label={t("common.delete", "Delete")}
+                  <Tooltip
+                    title={t("experts.published.archive")}
+                    mouseEnterDelay={0.5}
                   >
-                    <Trash2 size={13} />
-                  </button>
-                </Tooltip>
-              </Popconfirm>
+                    <button
+                      type="button"
+                      className={styles.agentCard2EditBtn}
+                      aria-label={t("experts.published.archive")}
+                    >
+                      <Archive size={13} />
+                    </button>
+                  </Tooltip>
+                </Popconfirm>
+              ) : (
+                <Popconfirm
+                  title={deleteConfirm.title}
+                  description={deleteConfirm.description}
+                  onConfirm={() => void handleDelete()}
+                  okText={t("common.delete", "Delete")}
+                  cancelText={t("common.cancel")}
+                  okButtonProps={{ danger: true }}
+                >
+                  <Tooltip
+                    title={t("common.delete", "Delete")}
+                    mouseEnterDelay={0.5}
+                  >
+                    <button
+                      type="button"
+                      className={styles.agentCard2DelBtn}
+                      aria-label={t("common.delete", "Delete")}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </Tooltip>
+                </Popconfirm>
+              )}
 
               {onPublishedChange && (
                 <PublishTemplateButton

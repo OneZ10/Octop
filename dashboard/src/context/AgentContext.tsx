@@ -43,6 +43,13 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   group_ids?: string[];
   /** Whether the current user owns this expert. */
   is_owner?: boolean;
+  /**
+   * Set when an administrator pushed this expert to the owner.
+   * Such a copy does not count against the owner quota and cannot be deleted.
+   */
+  pushed_by_user_id?: number | null;
+  /** Id of the push record backing this copy; null when the owner archived it. */
+  expert_push_id?: string | null;
   name: string;
   description: string | null;
   persona_mbti: string | null;

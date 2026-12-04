@@ -101,18 +101,19 @@ async def test_start_skips_wizard_password_when_disabled(tmp_octop_home: Path) -
 
 async def test_main_agent_seeds_general_assistant_workspace(patched_app_client: Any) -> None:
     """Finish creates main with expert files even when no provider is configured yet."""
-    c, _srv, home = patched_app_client
+    c, srv, home = patched_app_client
     await bootstrap_admin(c, home)
-    ws = home / "agents" / "main"
+    # Per-user isolation: the scoped default workspace lives under the owner's root.
+    ws = srv.paths.user_dir("admin") / ".octop" / "workspaces" / "main"
     assert (ws / "SOUL.md").is_file()
     # New agents use system_files_path=.octop — BackendWorkspace remaps skills/.
     assert (ws / ".octop" / "skills" / "stock-info" / "SKILL.md").is_file()
     assert (ws / ".octop" / "skills" / "octop-assistant" / "SKILL.md").is_file()
 
 
-async def test_main_agent_uses_fs_root_backend(patched_app_client: Any) -> None:
-    """Default main uses the same FS-root local backend as dashboard-created agents."""
-    from octop.infra.utils.host_dirs import host_fs_tree_root
+async def test_main_agent_uses_per_user_root_backend(patched_app_client: Any) -> None:
+    """Default main is rooted at the owner's per-user directory, not the host root."""
+    from octop.infra.utils.host_dirs import host_path_text
 
     c, srv, home = patched_app_client
     await bootstrap_admin(c, home)
@@ -122,10 +123,10 @@ async def test_main_agent_uses_fs_root_backend(patched_app_client: Any) -> None:
     cfg = json.loads(row.config_json or "{}")
     assert cfg["backend"] == {
         "type": "local_shell",
-        "root_dir": host_fs_tree_root(),
+        "root_dir": host_path_text(srv.paths.user_dir("admin")),
         "virtual_mode": True,
     }
-    assert cfg["workspace_dir"] == str((home / "agents" / "main").resolve())
+    assert cfg["workspace_dir"] == "/.octop/workspaces/main"
 
 
 async def test_main_agent_uses_general_assistant_template(patched_app_client: Any) -> None:

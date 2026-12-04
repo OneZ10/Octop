@@ -24,7 +24,7 @@ from pydantic import BaseModel, Field
 from octop.api.common.agent import apply_agent_audience, require_agent_owner_row, user_owns_agent
 from octop.api.common.agent_runtime import AgentRuntimeFields, persisted_agent_settings
 from octop.api.common.validators import assert_user_backend_root_dirs
-from octop.api.deps import current_user, get_server
+from octop.api.deps import current_user, get_server, require_admin
 from octop.infra.agents.experts.avatar import (
     display_published_expert_icon_url,
     public_portrait_icon_url,
@@ -68,6 +68,13 @@ from octop.infra.agents.experts.published_creation import (
 )
 from octop.infra.agents.experts.published_creation import (
     unpublish_expert as unpublish_owned_expert,
+)
+from octop.infra.agents.experts.push import (
+    archive_push,
+    list_pushes_for_expert,
+    mark_outdated_pushes,
+    push_published_expert,
+    set_push_disabled,
 )
 from octop.infra.agents.experts.skillhub_market import (
     SkillHubMarketError,
@@ -193,6 +200,32 @@ class RefreshPublishedExpertBody(BaseModel):
     description: str | None = None
     welcome_message: LocalizedTextResponse | None = None
     quick_prompts: list[QuickPromptResponse] | None = None
+
+
+class PushPublishedExpertBody(BaseModel):
+    """Recipients for an admin push of one published template."""
+
+    audience: Literal["user", "role", "group", "all"] = Field(
+        default="all",
+        description="Recipient selector: explicit users, a role, a group, or everyone.",
+    )
+    user_ids: list[int] | None = Field(
+        default=None, description="Explicit user ids; required when audience=user."
+    )
+    role: str | None = Field(default=None, description="Role name; required when audience=role.")
+    group_id: str | None = Field(
+        default=None, description="User group id; required when audience=group."
+    )
+    include_already_pushed: bool = Field(
+        default=False,
+        description="Also refresh recipients who already hold this template instead of skipping them.",
+    )
+
+
+class SetExpertPushDisabledBody(BaseModel):
+    """Admin toggle for one pushed copy."""
+
+    disabled: bool = Field(description="True disables the pushed agent instance for its owner.")
 
 
 class InstallPublishedExpertBody(AgentRuntimeFields):
@@ -733,6 +766,7 @@ async def refresh_published_expert(
         welcome_message_en=welcome_en,
         quick_prompts=quick_prompts,
     )
+    mark_outdated_pushes(server.services, expert_id)
     return _published_summary_dict(updated, server)
 
 
@@ -819,6 +853,82 @@ async def install_published_expert(
         )
     result.update(report.as_api_fields())
     return result
+
+
+@router.post(
+    "/experts/published/{expert_id}/push",
+    summary="Push a published expert template to users",
+)
+async def push_expert_template(
+    expert_id: str,
+    body: PushPublishedExpertBody,
+    user: Any = Depends(require_admin()),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Create a private agent copy of the template for every resolved recipient.
+
+    Copies are owned by the recipient but flagged ``pushed_by_user_id``: the owner
+    cannot delete them and they do not count against the agent quota. Recipients who
+    already hold a copy are refreshed in place (silent update) unless
+    ``include_already_pushed`` is set.
+    """
+    assert server.app_runtime is not None
+    assert server.services is not None
+    return await push_published_expert(
+        services=server.services,
+        registry=server.app_runtime.agent_registry,
+        actor=user,
+        published_expert_id=expert_id,
+        audience=body.audience,
+        user_ids=body.user_ids,
+        role=body.role,
+        group_id=body.group_id,
+        include_already_pushed=body.include_already_pushed,
+    )
+
+
+@router.get(
+    "/experts/published/{expert_id}/pushes",
+    summary="List admin pushes of a published expert template",
+)
+async def list_expert_template_pushes(
+    expert_id: str,
+    _: Any = Depends(require_admin()),
+    server: Any = Depends(get_server),
+) -> list[dict[str, Any]]:
+    """Every push row for the template, with target username and current status."""
+    assert server.services is not None
+    _require_published_expert(server, expert_id)
+    return list_pushes_for_expert(server.services, expert_id)
+
+
+@router.patch(
+    "/expert-pushes/{push_id}/disabled",
+    summary="Disable or re-enable one pushed expert copy",
+)
+async def set_expert_push_disabled(
+    push_id: str,
+    body: SetExpertPushDisabledBody,
+    _: Any = Depends(require_admin()),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Toggle the pushed agent for its owner; the copy itself stays in place."""
+    assert server.services is not None
+    return set_push_disabled(server.services, push_id, disabled=body.disabled)
+
+
+@router.post(
+    "/expert-pushes/{push_id}/archive",
+    summary="Archive a pushed expert copy as its owner",
+)
+async def archive_expert_push(
+    push_id: str,
+    user: Any = Depends(current_user),
+    server: Any = Depends(get_server),
+) -> dict[str, Any]:
+    """Hide the copy from the owner's list without deleting the agent or its work."""
+    assert server.services is not None
+    return archive_push(server.services, push_id, user_id=user.id)
 
 
 @router.get("/experts")

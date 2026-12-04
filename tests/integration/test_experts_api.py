@@ -447,6 +447,9 @@ async def test_create_from_expert_without_name_reuses_existing(env: Any) -> None
 
 async def test_create_from_expert_stores_backend(env: Any) -> None:
     c, _srv, auth = env
+    from octop.infra.utils.host_dirs import host_path_text
+
+    c, srv, auth = env
     backend_spec = {"type": "local_shell", "virtual_mode": True, "root_dir": "/"}
     r = await c.post(
         "/api/agents/from-expert/default",
@@ -457,7 +460,11 @@ async def test_create_from_expert_stores_backend(env: Any) -> None:
     agent_id = r.json()["id"]
     rows = (await c.get("/api/agents", headers=auth)).json()
     agent = next(a for a in rows if a["id"] == agent_id)
-    assert agent["config"].get("backend") == backend_spec
+    # Host-root sentinels are snapped onto the owner's per-user root at create.
+    assert agent["config"].get("backend") == {
+        **backend_spec,
+        "root_dir": host_path_text(srv.paths.user_dir("admin")),
+    }
 
 
 async def test_create_agent_from_expert_stores_composer_defaults(env: Any) -> None:
@@ -595,8 +602,9 @@ async def test_from_expert_workspace_dir_follows_storage_root(env: Any) -> None:
     assert detail["config"]["workspace_dir"] == str(picked)
     assert picked.is_dir()
 
-    jail = home / "jail"
-    jail.mkdir()
+    # A scoped root must stay inside the owner's per-user directory.
+    jail = srv.paths.user_dir("admin") / "jail"
+    jail.mkdir(parents=True, exist_ok=True)
     outside = home / "outside-ws"
     scoped = await c.post(
         "/api/agents/from-expert/default",

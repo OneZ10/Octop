@@ -1,7 +1,7 @@
 import { memo } from "react";
 import { useTranslation } from "react-i18next";
 import { Button } from "antd";
-import { Download, Zap } from "lucide-react";
+import { Download, Send, Zap } from "lucide-react";
 import { ExpertIcon } from "./iconForName";
 import type { PublishedExpert } from "../../../api/modules/publishedExperts";
 import styles from "../index.module.less";
@@ -9,11 +9,14 @@ import styles from "../index.module.less";
 interface PublishedExpertCardProps {
   expert: PublishedExpert;
   onInstall: (expert: PublishedExpert) => void;
+  /** Admin-only: push this template to users, a role, or a group. */
+  onPush?: (expert: PublishedExpert) => void;
 }
 
 export const PublishedExpertCard = memo(function PublishedExpertCard({
   expert,
   onInstall,
+  onPush,
 }: PublishedExpertCardProps) {
   const { t } = useTranslation();
   const accent = expert.color || "var(--fn-color-brand)";
@@ -57,17 +60,31 @@ export const PublishedExpertCard = memo(function PublishedExpertCard({
             {t("experts.marketSkillCount", { count: expert.skill_count ?? 0 })}
           </span>
         </div>
-        <Button
-          size="small"
-          type="primary"
-          icon={<Download size={14} />}
-          onClick={(event) => {
-            event.stopPropagation();
-            onInstall(expert);
-          }}
-        >
-          {t("experts.createFromMarket")}
-        </Button>
+        <div style={{ display: "flex", gap: 8 }}>
+          {onPush && (
+            <Button
+              size="small"
+              icon={<Send size={13} />}
+              onClick={(event) => {
+                event.stopPropagation();
+                onPush(expert);
+              }}
+            >
+              {t("experts.published.push")}
+            </Button>
+          )}
+          <Button
+            size="small"
+            type="primary"
+            icon={<Download size={14} />}
+            onClick={(event) => {
+              event.stopPropagation();
+              onInstall(expert);
+            }}
+          >
+            {t("experts.createFromMarket")}
+          </Button>
+        </div>
       </div>
     </div>
   );

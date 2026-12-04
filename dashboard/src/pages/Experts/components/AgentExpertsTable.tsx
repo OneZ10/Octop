@@ -15,6 +15,7 @@ import { ResizableTable } from "@/components/ResizableTable";
 
 import type { ColumnsType } from "antd/es/table";
 import {
+  Archive,
   Copy,
   Pencil,
   Trash2,
@@ -61,7 +62,10 @@ import {
   isSharedExpertViewer,
 } from "../../../utils/sharedExpert";
 import { useCurrentUser } from "../../../hooks/useCurrentUser";
-import type { PublishedExpert } from "../../../api/modules/publishedExperts";
+import {
+  publishedExpertsApi,
+  type PublishedExpert,
+} from "../../../api/modules/publishedExperts";
 import PublishTemplateButton from "./PublishTemplateButton";
 import AgentMoreActions from "./AgentMoreActions";
 
@@ -262,6 +266,27 @@ export default function AgentExpertsTable({
     [t, onDeleted],
   );
 
+  const handleArchive = useCallback(
+    async (agent: OctopAgent) => {
+      if (!agent.expert_push_id) return;
+      setActionLoadingId(agent.agent_id);
+      try {
+        await publishedExpertsApi.archivePush(agent.expert_push_id);
+        message.success(
+          t("experts.published.archiveSuccess", { name: agent.name }),
+        );
+        onDeleted(agent.agent_id);
+      } catch (error) {
+        message.error(
+          apiErrorMessage(error, t("experts.published.archiveFailed")),
+        );
+      } finally {
+        setActionLoadingId(null);
+      }
+    },
+    [t, onDeleted],
+  );
+
   const handleReload = useCallback(
     async (agent: OctopAgent) => {
       setActionLoadingId(agent.agent_id);
@@ -345,6 +370,9 @@ export default function AgentExpertsTable({
             owned={!isSharedExpertViewer(row)}
             ownerName={row.owner_username}
           />
+          {row.pushed_by_user_id ? (
+            <Tag color="blue">{t("experts.published.pushedBadge")}</Tag>
+          ) : null}
           <RemoteExpertHint agent={row} />
         </div>
       ),
@@ -514,27 +542,52 @@ export default function AgentExpertsTable({
                     <Pencil size={13} />
                   </button>
                 </Tooltip>
-                <Popconfirm
-                  title={deleteConfirm.title}
-                  description={deleteConfirm.description}
-                  onConfirm={() => void handleDelete(row)}
-                  okText={t("common.delete", "Delete")}
-                  cancelText={t("common.cancel")}
-                  okButtonProps={{ danger: true }}
-                >
-                  <Tooltip
-                    title={t("common.delete", "Delete")}
-                    mouseEnterDelay={0.5}
+                {row.pushed_by_user_id && row.expert_push_id ? (
+                  <Popconfirm
+                    title={t("experts.published.archiveConfirmTitle", {
+                      name: row.name,
+                    })}
+                    description={t("experts.published.archiveConfirmHint")}
+                    onConfirm={() => void handleArchive(row)}
+                    okText={t("experts.published.archive")}
+                    cancelText={t("common.cancel")}
                   >
-                    <button
-                      type="button"
-                      className={styles.tableActionBtn}
-                      aria-label={t("common.delete", "Delete")}
+                    <Tooltip
+                      title={t("experts.published.archive")}
+                      mouseEnterDelay={0.5}
                     >
-                      <Trash2 size={13} />
-                    </button>
-                  </Tooltip>
-                </Popconfirm>
+                      <button
+                        type="button"
+                        className={styles.tableActionBtn}
+                        aria-label={t("experts.published.archive")}
+                      >
+                        <Archive size={13} />
+                      </button>
+                    </Tooltip>
+                  </Popconfirm>
+                ) : (
+                  <Popconfirm
+                    title={deleteConfirm.title}
+                    description={deleteConfirm.description}
+                    onConfirm={() => void handleDelete(row)}
+                    okText={t("common.delete", "Delete")}
+                    cancelText={t("common.cancel")}
+                    okButtonProps={{ danger: true }}
+                  >
+                    <Tooltip
+                      title={t("common.delete", "Delete")}
+                      mouseEnterDelay={0.5}
+                    >
+                      <button
+                        type="button"
+                        className={styles.tableActionBtn}
+                        aria-label={t("common.delete", "Delete")}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    </Tooltip>
+                  </Popconfirm>
+                )}
                 {onPublishedChange && (
                   <PublishTemplateButton
                     agent={row}

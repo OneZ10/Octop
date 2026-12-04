@@ -1626,6 +1626,28 @@ async def test_delete_keeps_row_when_memory_purge_fails(
 
 
 @pytest.mark.asyncio
+async def test_delete_rejects_pushed_agent_before_any_side_effect(
+    manager: AgentManager, monkeypatch: Any
+) -> None:
+    """A copy pushed by an administrator is the owner's to keep, not to delete."""
+    user_id = manager._repos.user_repo.create(username="alice", password_hash="x", role="user")
+    agent_id = "AGT_PUSHED"
+    manager._repos.agent_repo.create(
+        agent_id=agent_id, user_id=user_id, name="pushed", pushed_by_user_id=1
+    )
+    harness_manager = MagicMock()
+    harness_manager.aremove_agent = AsyncMock()
+    manager._harness_manager = harness_manager
+
+    with pytest.raises(OctopError) as exc:
+        await manager.delete(agent_id)
+
+    assert exc.value.code is ErrorCode.AGENT_PUSHED_IMMUTABLE
+    assert manager.get_row(agent_id) is not None
+    harness_manager.aremove_agent.assert_not_awaited()
+
+
+@pytest.mark.asyncio
 async def test_delete_removes_workspace_directory(manager: AgentManager) -> None:
     """Deleting an agent must clean up its workspace directory on disk."""
     agent_id = "AGT_DELETE_WS"

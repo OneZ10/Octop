@@ -17,6 +17,7 @@ from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.users.resource_policy import (
     POLICY_WORKSPACE_ROOT_DIR,
     effective_workspace_root_dir,
+    resolve_user_workspace_root,
 )
 from octop.infra.utils.host_dirs import host_fs_tree_root
 from octop.infra.utils.locale import normalize_locale
@@ -42,9 +43,25 @@ def default_home_local_backend(*, root_dir: str | None = None) -> dict[str, Any]
 
 
 def user_policy_workspace_root(server: Any, user_id: int) -> str | None:
-    """Effective ``workspace_root_dir`` policy for *user_id*, or ``None``."""
-    return effective_workspace_root_dir(
-        server.services.user_policy_repo.get(user_id, POLICY_WORKSPACE_ROOT_DIR)
+    """Per-user workspace root for *user_id*, or ``None`` when unconstrained.
+
+    Resolves through the same precedence as agent creation (explicit policy,
+    then ``OCTOP_PER_USER_ROOT``) so a bootstrapped first expert lands in the
+    same isolated directory a later agent would.
+    """
+    policy_repo = server.services.user_policy_repo
+    configured = effective_workspace_root_dir(policy_repo.get(user_id, POLICY_WORKSPACE_ROOT_DIR))
+    if configured:
+        return configured
+    owner = server.services.user_repo.get(user_id)
+    if owner is None:
+        return None
+    return resolve_user_workspace_root(
+        policy_repo,
+        user_id,
+        username=owner.username,
+        paths=server.paths,
+        per_user_root=getattr(server.config, "per_user_root", "") or None,
     )
 
 

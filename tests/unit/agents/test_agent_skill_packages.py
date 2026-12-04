@@ -133,6 +133,34 @@ def test_assert_backend_supports_skill_packages_accepts_workspace_scoped_default
     )
 
 
+def test_backend_supports_host_skill_packages_accepts_per_user_isolation_root(
+    manager: AgentManager,
+    tmp_path: Path,
+) -> None:
+    """Per-user isolation narrows root_dir to the user directory.
+
+    The agent workspace lives inside that directory, so the backend still owns
+    one contiguous host subtree and may mount absolute package paths.
+    """
+    user_root = tmp_path / "users" / "alice"
+    workspace = user_root / "main"
+    workspace.mkdir(parents=True)
+    spec = {
+        "type": "local_shell",
+        "root_dir": str(user_root.resolve()),
+        "virtual_mode": True,
+    }
+    assert manager._backend_supports_host_skill_packages(spec, workspace_dir=workspace) is True
+    manager.assert_backend_supports_skill_packages(spec, workspace_dir=workspace)
+    assert (
+        manager._backend_supports_host_skill_packages(
+            {**spec, "root_dir": str(tmp_path.resolve())},
+            workspace_dir=workspace,
+        )
+        is True
+    )
+
+
 def test_backend_supports_host_skill_packages_accepts_workspace_root(
     manager: AgentManager,
     tmp_path: Path,

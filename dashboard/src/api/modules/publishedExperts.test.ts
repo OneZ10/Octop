@@ -59,6 +59,46 @@ describe("publishedExpertsApi", () => {
     );
   });
 
+  it("pushes a published template and manages the pushed copies", () => {
+    publishedExpertsApi.push("expert/1", {
+      audience: "role",
+      role: "analyst",
+      include_already_pushed: true,
+    });
+    publishedExpertsApi.listPushes("expert/1");
+    publishedExpertsApi.setPushDisabled("push-9", true);
+    publishedExpertsApi.archivePush("push-9");
+
+    expect(request).toHaveBeenNthCalledWith(
+      1,
+      "/experts/published/expert%2F1/push",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          audience: "role",
+          role: "analyst",
+          include_already_pushed: true,
+        }),
+      },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/experts/published/expert%2F1/pushes",
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      3,
+      "/expert-pushes/push-9/disabled",
+      { method: "PATCH", body: JSON.stringify({ disabled: true }) },
+    );
+    expect(request).toHaveBeenNthCalledWith(
+      4,
+      "/expert-pushes/push-9/archive",
+      {
+        method: "POST",
+      },
+    );
+  });
+
   it("installs a published template with its chosen agent details", () => {
     publishedExpertsApi.install("expert-1", {
       name: "My research assistant",

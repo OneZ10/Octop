@@ -152,6 +152,8 @@ class OctopConfig:
     # External origin when a TLS-terminating proxy omits X-Forwarded-Proto.
     # Empty means "use the request". No path, query, or fragment.
     public_base_url: str = ""
+    # Optional parent directory for per-user local workspaces.
+    per_user_root: str = ""
 
     @property
     def max_upload_bytes(self) -> int:
@@ -829,4 +831,7 @@ def load_config(path: Path) -> OctopConfig:
             ),
         ),
         public_base_url=public_base_url,
+        per_user_root=str(
+            os.environ.get("OCTOP_PER_USER_ROOT") or merged.get("per_user_root") or ""
+        ).strip(),
     )

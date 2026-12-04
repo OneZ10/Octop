@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 from collections.abc import Callable, Mapping, Sequence
+from pathlib import Path
 from typing import Any
 
 from octop.infra.errors import ErrorCode, OctopError
@@ -591,12 +592,44 @@ def _clamp_backend_tree(spec: Mapping[str, Any], allowed_root: str) -> Any:
     return spec
 
 
+def resolve_user_workspace_root(
+    policy_repo: Any,
+    user_id: int,
+    *,
+    username: str,
+    paths: Any,
+    per_user_root: str | None = None,
+) -> str | None:
+    """Resolve a per-user host root, leaving container defaults untouched.
+
+    Precedence: an explicit per-user policy, then *per_user_root*
+    (environment OCTOP_PER_USER_ROOT), then the layout users/<username>
+    directory. Container deployments keep the harness-managed default and get
+    no host root.
+    """
+    from octop.infra.utils.paths import is_single_path_segment
+
+    configured = effective_workspace_root_dir(policy_repo.get(user_id, POLICY_WORKSPACE_ROOT_DIR))
+    if configured:
+        return configured
+    if running_in_container():
+        return None
+    if not is_single_path_segment(username):
+        raise ValueError("username must be a single directory name")
+    base = (per_user_root or os.environ.get("OCTOP_PER_USER_ROOT", "")).strip()
+    if base:
+        return host_path_text(Path(base).expanduser() / username)
+    return host_path_text(paths.user_dir(username))
+
+
 def apply_workspace_root_to_config(
     policy_repo: Any,
     user_id: int,
     config: dict[str, Any],
     *,
     fill_missing: bool,
+    username: str | None = None,
+    paths: Any = None,
 ) -> None:
     """Persist :func:`clamp_backend_to_workspace_root` onto *config*.
 
@@ -606,6 +639,8 @@ def apply_workspace_root_to_config(
     that the caller included.
     """
     allowed = effective_workspace_root_dir(policy_repo.get(user_id, POLICY_WORKSPACE_ROOT_DIR))
+    if not allowed and fill_missing and username is not None and paths is not None:
+        allowed = resolve_user_workspace_root(policy_repo, user_id, username=username, paths=paths)
     if not allowed:
         return
     backend = config.get("backend")

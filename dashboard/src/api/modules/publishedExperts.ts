@@ -84,6 +84,57 @@ export interface InstalledPublishedExpert {
   copy_skill_errors?: string[];
 }
 
+export type ExpertPushAudience = "user" | "role" | "group" | "all";
+
+export interface PushPublishedExpertBody {
+  audience: ExpertPushAudience;
+  user_ids?: number[];
+  role?: string;
+  group_id?: string;
+  include_already_pushed?: boolean;
+}
+
+export interface ExpertPushOutcome {
+  user_id: number;
+  username: string;
+  action: "created" | "updated" | "skipped" | "failed";
+  push_id: string;
+  agent_id: string;
+  detail: string;
+}
+
+export interface ExpertPushResult {
+  published_expert_id: string;
+  audience: ExpertPushAudience;
+  counts: { created: number; updated: number; skipped: number; failed: number };
+  outcomes: ExpertPushOutcome[];
+}
+
+export type ExpertPushStatus =
+  | "pending"
+  | "installed"
+  | "outdated"
+  | "updating"
+  | "failed"
+  | "disabled"
+  | "archived"
+  | "source_removed";
+
+export interface ExpertPushRow {
+  push_id: string;
+  published_expert_id: string;
+  target_user_id: number;
+  target_username: string;
+  agent_id: string;
+  agent_name: string;
+  status: ExpertPushStatus;
+  pushed_by: number;
+  pushed_at: number;
+  updated_at: number;
+  source_updated_at: number | null;
+  error: string | null;
+}
+
 const publishedPath = (expertId: string) =>
   `/experts/published/${encodeURIComponent(expertId)}`;
 
@@ -113,4 +164,25 @@ export const publishedExpertsApi = {
       method: "POST",
       body: JSON.stringify(body),
     }),
+
+  push: (expertId: string, body: PushPublishedExpertBody) =>
+    request<ExpertPushResult>(`${publishedPath(expertId)}/push`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    }),
+
+  listPushes: (expertId: string) =>
+    request<ExpertPushRow[]>(`${publishedPath(expertId)}/pushes`),
+
+  setPushDisabled: (pushId: string, disabled: boolean) =>
+    request<{ push_id: string; agent_id: string; status: ExpertPushStatus }>(
+      `/expert-pushes/${encodeURIComponent(pushId)}/disabled`,
+      { method: "PATCH", body: JSON.stringify({ disabled }) },
+    ),
+
+  archivePush: (pushId: string) =>
+    request<{ push_id: string; status: ExpertPushStatus }>(
+      `/expert-pushes/${encodeURIComponent(pushId)}/archive`,
+      { method: "POST" },
+    ),
 };

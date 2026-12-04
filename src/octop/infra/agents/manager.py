@@ -1014,6 +1014,8 @@ class AgentManager:
                     spec.user_id,
                     config,
                     fill_missing=True,
+                    username=self._username_for_user(spec.user_id),
+                    paths=self._paths,
                 )
                 raise_if_backend_outside_user_root(
                     self._repos.user_policy_repo,
@@ -1390,6 +1392,12 @@ class AgentManager:
         row = self._repos.agent_repo.get(agent_id)
         if row is None:
             raise OctopError(ErrorCode.AGENT_NOT_FOUND, f"agent {agent_id!r} not found")
+        if row.pushed_by_user_id is not None:
+            raise OctopError(
+                ErrorCode.AGENT_PUSHED_IMMUTABLE,
+                f"agent {agent_id!r} was pushed by an administrator and cannot be deleted",
+                details={"agent_id": agent_id, "pushed_by_user_id": row.pushed_by_user_id},
+            )
         self._teams.assert_can_delete_agent(agent_id)
         from octop.infra.agents.memory.thread_cleanup import (  # noqa: PLC0415
             agent_config_from_row,
@@ -3507,9 +3515,9 @@ class AgentManager:
     ) -> bool:
         """Local backends that can mount global package host paths via skills_dir.
 
-        POSIX defaults use ``root_dir='/'``. Windows defaults scope the backend to
-        the agent workspace (``root_dir='/'`` is unsafe across drives) — both are
-        local host backends and may attach absolute ``skills_dir`` package roots.
+        POSIX defaults use ``root_dir='/'``; Windows uses a drive root or the agent
+        workspace. Per-user isolation narrows that root to the user directory and
+        keeps the workspace inside it, which is the same host subtree in practice.
         """
         if not isinstance(spec, dict):
             return False
@@ -3528,9 +3536,14 @@ class AgentManager:
         if workspace_dir is None:
             return False
         try:
-            return Path(root_dir).resolve() == Path(workspace_dir).resolve()
+            root = Path(root_dir).resolve()
+            workspace = Path(workspace_dir).resolve()
         except OSError:
             return False
+        # The root may be the workspace itself (agent-scoped default) or an
+        # ancestor of it (per-user isolation root). Both keep the workspace
+        # inside the backend scope, so an absolute package path stays readable.
+        return root == workspace or root in workspace.parents
 
     @staticmethod
     def _backend_blocks_acp_outbound(
@@ -4346,7 +4359,19 @@ class AgentManager:
     def _owner_username(self, row: AgentRow) -> str | None:
         if row.user_id is None:
             return None
-        owner = self._repos.user_repo.get(row.user_id)
+        return self._username_for_user(row.user_id)
+
+    def _username_for_user(self, user_id: int) -> str | None:
+        """Login name of *user_id*, used to derive a per-user workspace root.
+
+        Returns ``None`` when the repository bundle has no user repo (test
+        doubles) or the row is gone; callers then fall back to a rootless
+        backend instead of failing the create.
+        """
+        repo = getattr(self._repos, "user_repo", None)
+        if repo is None:
+            return None
+        owner = repo.get(user_id)
         if owner is None:
             return None
         return owner.username or None

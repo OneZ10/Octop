@@ -48,6 +48,16 @@ def _opt_str(r: DbRow, key: str) -> str | None:
     return text if text else None
 
 
+def _opt_int(r: DbRow, key: str) -> int | None:
+    try:
+        value = r[key]
+    except (KeyError, IndexError):
+        return None
+    if value is None:
+        return None
+    return int(value)
+
+
 @dataclass(frozen=True)
 class AgentRow:
     id: int
@@ -76,6 +86,7 @@ class AgentRow:
     knowledge_base_ids: str | None = None
     mcp_servers: str | None = None
     kind: str = "expert"
+    pushed_by_user_id: int | None = None
 
     @classmethod
     def from_row(cls, r: DbRow) -> AgentRow:
@@ -117,6 +128,7 @@ class AgentRow:
             knowledge_base_ids=_opt_str(r, "knowledge_base_ids"),
             mcp_servers=_opt_str(r, "mcp_servers"),
             kind=kind,
+            pushed_by_user_id=_opt_int(r, "pushed_by_user_id"),
         )
 
 
@@ -146,6 +158,7 @@ class AgentRepo:
         knowledge_base_ids: str | None = None,
         mcp_servers: str | None = None,
         kind: str = "expert",
+        pushed_by_user_id: int | None = None,
     ) -> str:
         ts = now_ts()
         agent_kind = kind if kind in {"expert", "team", "managed"} else "expert"
@@ -155,8 +168,8 @@ class AgentRepo:
                 "persona_mbti, default_model, system_prompt, enabled, config_json, icon, "
                 "template_name, color, icon_name, icon_url, skill_package_ids, "
                 "published_expert_id, welcome_message, knowledge_base_ids, mcp_servers, "
-                "kind, created_at, updated_at) "
-                "VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "kind, pushed_by_user_id, created_at, updated_at) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 (
                     agent_id,
                     user_id,
@@ -177,6 +190,7 @@ class AgentRepo:
                     knowledge_base_ids,
                     mcp_servers,
                     agent_kind,
+                    pushed_by_user_id,
                     ts,
                     ts,
                 ),
@@ -204,7 +218,7 @@ class AgentRepo:
         kind: str | None = None,
         include_disabled: bool = True,
     ) -> int:
-        sql = "SELECT COUNT(*) AS c FROM agents WHERE user_id = ?"
+        sql = "SELECT COUNT(*) AS c FROM agents WHERE user_id = ? AND pushed_by_user_id IS NULL"
         params: list[object] = [user_id]
         if kind is not None:
             sql += " AND kind = ?"
@@ -236,6 +250,14 @@ class AgentRepo:
             conn.execute(
                 "UPDATE agents SET is_shared = ?, updated_at = ? WHERE agent_id = ?",
                 (bool_int(shared), now_ts(), agent_id),
+            )
+
+    def mark_pushed_by(self, agent_id: str, pushed_by_user_id: int | None) -> None:
+        """Record that an admin pushed this expert copy to its owner."""
+        with self._db.transaction() as conn:
+            conn.execute(
+                "UPDATE agents SET pushed_by_user_id = ?, updated_at = ? WHERE agent_id = ?",
+                (pushed_by_user_id, now_ts(), agent_id),
             )
 
     def list_shared(

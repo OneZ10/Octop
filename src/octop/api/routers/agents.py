@@ -185,6 +185,25 @@ def _same_user_id(left: Any, right: Any) -> bool:
         return False
 
 
+def _push_index(server: Any, user_id: int, rows: list[Any]) -> dict[str, str | None]:
+    """Map pushed copies of *rows* to their ``expert_push`` id.
+
+    A ``None`` value means the owner archived that push: the agent row stays
+    enabled so chat history and memory survive, but it must not be listed.
+    """
+    repos = getattr(getattr(server, "services", None), "repos", None)
+    if repos is None or not any(getattr(row, "pushed_by_user_id", None) for row in rows):
+        return {}
+    from octop.infra.db.repos.expert_push import STATUS_ARCHIVED  # noqa: PLC0415
+
+    index: dict[str, str | None] = {}
+    for push in repos.expert_push_repo.list_by_target(user_id):
+        if not push.agent_id:
+            continue
+        index[push.agent_id] = None if push.status == STATUS_ARCHIVED else push.push_id
+    return index
+
+
 def _row_dict(
     row: Any,
     *,
@@ -192,6 +211,7 @@ def _row_dict(
     owner_username: str | None = None,
     bootstrap_pending: bool | None = None,
     server: Any | None = None,
+    expert_push_id: str | None = None,
 ) -> dict[str, Any]:
     cfg = parse_config_json(row.config_json)
     public_cfg = {
@@ -236,6 +256,8 @@ def _row_dict(
         "is_shared": bool(int(getattr(row, "is_shared", 0) or 0)),
         "is_owner": _same_user_id(row.user_id, viewer_user_id),
         "owner_username": owner_username,
+        "pushed_by_user_id": getattr(row, "pushed_by_user_id", None),
+        "expert_push_id": expert_push_id,
         "kind": getattr(row, "kind", None) or "expert",
         **agent_runtime_values(cfg),
         "compaction": compaction_for_api(cfg),
@@ -312,7 +334,9 @@ async def list_agents(
         ]
         return _attach_viewer_stats(server, user.id, payloads)
 
-    owned = registry.list_agents(user.id)
+    mine = registry.list_agents(user.id)
+    push_index = _push_index(server, user.id, mine)
+    owned = [row for row in mine if push_index.get(row.agent_id, "x") is not None]
     shared = server.services.agent_repo.list_shared(
         exclude_user_id=user.id,
         viewer_user_id=None if user.is_admin else user.id,
@@ -337,6 +361,7 @@ async def list_agents(
                 ),
                 bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
                 server=server,
+                expert_push_id=push_index.get(r.agent_id),
             )
             for r in rows
         ],

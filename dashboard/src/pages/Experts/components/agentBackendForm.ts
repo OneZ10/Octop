@@ -255,11 +255,20 @@ export function isHostRootDir(rootDir?: string | null): boolean {
   return /^[A-Za-z]:$/.test(normalized);
 }
 
+/** True when ``child`` equals ``parent`` or sits underneath it. */
+function isSamePathOrWithin(parent: string, child: string): boolean {
+  if (parent === child) return true;
+  const base = parent === "/" ? "/" : `${parent}/`;
+  return child.startsWith(base);
+}
+
 /**
  * Mirror of Octop ``_backend_supports_host_skill_packages`` for local UI gates.
  *
- * Host root ``/`` or ``root_dir`` equal to the agent workspace root may mount
- * packages; scoped project roots and non-local backends may not.
+ * Host root ``/`` always qualifies. Otherwise the agent workspace must sit at or
+ * below ``root_dir``: the agent-scoped default is equality, and per-user
+ * isolation uses the user directory as an ancestor of every agent workspace.
+ * Scoped roots that exclude the workspace and non-local backends do not qualify.
  */
 export function supportsHostSkillPackages(options: {
   backendChoice: string;
@@ -278,7 +287,7 @@ export function supportsHostSkillPackages(options: {
   if (!options.workspaceDir?.trim() || workspace === "/") {
     return false;
   }
-  return root === workspace;
+  return isSamePathOrWithin(root, workspace);
 }
 
 /** Gate skill-package UI from an agent ``config`` blob (list/detail). */

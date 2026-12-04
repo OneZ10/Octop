@@ -120,3 +120,39 @@ def rotate_jwt_secret() -> None:
     run_migrations(db)
     SecretRepo(db).rotate("jwt", os.urandom(32))
     click.echo("jwt secret rotated. Restart octop-server for new sessions.")
+
+
+@admin.command("migrate-workspaces")
+@click.option(
+    "--per-user-root",
+    default=None,
+    help="Parent directory for per-user roots (default: OCTOP_PER_USER_ROOT or config).",
+)
+@click.option("--apply", "do_apply", is_flag=True, help="Move directories and rewrite configs.")
+def migrate_workspaces(per_user_root: str | None, do_apply: bool) -> None:
+    """Move local agent workspaces into per-user roots.
+
+    Prints the reviewed plan by default; nothing on disk changes without
+    ``--apply``. Apply refuses a plan that contains target conflicts.
+    """
+    from octop.cli.support.db import open_cli_services
+    from octop.infra.users.workspace_migration import (
+        apply_workspace_migration,
+        plan_workspace_migration,
+        write_manifest,
+    )
+
+    with open_cli_services() as services:
+        plan = plan_workspace_migration(services, per_user_root=per_user_root)
+        if not plan.applied:
+            write_manifest(plan, paths=services.paths, mode="dry-run")
+        click.echo(_json.dumps(plan.as_dict(), indent=2))
+        if not do_apply:
+            click.echo("dry run: nothing was written to agent workspaces")
+            return
+        if plan.conflicts:
+            raise click.ClickException(
+                "plan has conflicts: " + ", ".join(entry.agent_id for entry in plan.conflicts)
+            )
+        result = apply_workspace_migration(services, plan)
+        click.echo(_json.dumps(result, indent=2))

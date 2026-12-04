@@ -47,7 +47,24 @@ describe("skill package backend gates", () => {
     ).toBe(true);
   });
 
-  it("rejects scoped project roots and non-local backends", () => {
+  it("allows a per-user isolation root that contains the workspace", () => {
+    expect(
+      supportsHostSkillPackages({
+        backendChoice: "local_shell",
+        rootDir: "/home/u/.octop/users/alice",
+        workspaceDir: "/home/u/.octop/users/alice/main",
+      }),
+    ).toBe(true);
+    expect(
+      supportsHostSkillPackages({
+        backendChoice: "filesystem",
+        rootDir: "E:/octop/users/alice",
+        workspaceDir: "E:/octop/users/alice/main",
+      }),
+    ).toBe(true);
+  });
+
+  it("rejects scoped roots that exclude the workspace and non-local backends", () => {
     expect(
       supportsHostSkillPackages({
         backendChoice: "local_shell",
@@ -58,7 +75,7 @@ describe("skill package backend gates", () => {
       supportsHostSkillPackages({
         backendChoice: "local_shell",
         rootDir: "/home/u/project",
-        workspaceDir: "/home/u/project/.octop/workspaces/A1",
+        workspaceDir: "/home/u/.octop/agents/A1",
       }),
     ).toBe(false);
     expect(

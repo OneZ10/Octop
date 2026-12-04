@@ -864,6 +864,7 @@ class UserManager:
             raise OctopError(ErrorCode.NOT_FOUND, "user not found")
         owned = self._services.agent_repo.list_by_user(row.id)
         owned_ids = {agent.agent_id for agent in owned}
+        await asyncio.to_thread(self._assert_agents_not_shared, owned, owned_ids, row.id)
         if agent_manager is not None:
             agent_manager.assert_agents_deletable([agent.agent_id for agent in owned])
         await self._delete_foreign_checkpoints(row.id, owned_ids, agent_manager)
@@ -879,6 +880,39 @@ class UserManager:
         await asyncio.to_thread(self._remove_user_files, row.id, row.username)
         self._services.user_repo.delete(row.id)
         self._services.audit_repo.write(actor=ACTOR_ADMIN, action="user.delete", target=username)
+
+    def _assert_agents_not_shared(
+        self, owned: builtins.list[Any], owned_ids: set[str], user_id: int
+    ) -> None:
+        """Block deletion before a shared expert or team member disappears."""
+        import json
+
+        shared = sorted(agent.agent_id for agent in owned if int(agent.is_shared or 0) == 1)
+        team_ids: list[str] = []
+        for agent in self._services.agent_repo.list_all():
+            if agent.kind != "team" or agent.user_id == user_id:
+                continue
+            manifest = (
+                self._services.paths.agent_workspace(agent.agent_id) / ".octop" / "manifest.json"
+            )
+            try:
+                data = json.loads(manifest.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError):
+                continue
+            members = data.get("members") if isinstance(data, dict) else None
+            if isinstance(members, list) and owned_ids.intersection(
+                str(item).strip() for item in members
+            ):
+                team_ids.append(agent.agent_id)
+        if shared or team_ids:
+            details: dict[str, Any] = {"agent_ids": shared or sorted(owned_ids)}
+            if team_ids:
+                details["team_ids"] = sorted(team_ids)
+            raise OctopError(
+                ErrorCode.USER_SHARED_AGENTS_DELETE_BLOCKED,
+                "transfer shared or team-referenced agents before deleting this user",
+                details=details,
+            )
 
     def _purge_owned_stores(self, owned: builtins.list[Any]) -> None:
         """CLI user delete has no harness. Still drop each agent's memory store."""

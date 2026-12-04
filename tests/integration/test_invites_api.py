@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 
 from octop.infra.agents.experts.default_agent import default_home_local_backend
-from octop.infra.utils.host_dirs import host_fs_tree_root
+from octop.infra.utils.host_dirs import host_path_text
 
 
 async def test_invite_create_list_redeem_multiple(env) -> None:
@@ -74,11 +74,11 @@ async def test_invite_create_list_redeem_multiple(env) -> None:
     bob_row = srv.app_runtime.agent_registry.get_row(bob_agents[0]["agent_id"])
     assert bob_row is not None
     bob_cfg = json.loads(bob_row.config_json or "{}")
-    assert bob_cfg["backend"] == default_home_local_backend()
-    assert bob_cfg["backend"]["root_dir"] == host_fs_tree_root()
-    assert bob_cfg["workspace_dir"] == str(
-        srv.paths.agent_workspace(bob_agents[0]["agent_id"]).resolve()
+    # Per-user isolation: the invitee's default root is their own directory.
+    assert bob_cfg["backend"] == default_home_local_backend(
+        root_dir=host_path_text(srv.paths.user_dir("bob_invitee"))
     )
+    assert bob_cfg["workspace_dir"] == f"/.octop/workspaces/{bob_agents[0]['agent_id']}"
 
     again = await c.post(
         "/api/auth/invite/redeem",

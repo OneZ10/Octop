@@ -76,10 +76,16 @@ async def test_acp_builtin_runner_cannot_delete(env) -> None:
 
 
 async def test_acp_tool_allowed_for_scoped_root_dir(env) -> None:
-    """Directory sandbox does not block enabling outbound acp_runner."""
-    c, _srv, auth, _agent_id = env
+    """Directory sandbox does not block enabling outbound acp_runner.
+
+    The scoped root must live inside the per-user isolation root, otherwise
+    workspace isolation rejects the explicit ``root_dir`` at create time.
+    """
+    c, srv, auth, _agent_id = env
+    from octop.infra.utils.host_dirs import host_path_text
     from tests.support.auth import create_agent
 
+    scoped_root = srv.paths.user_dir("admin") / "acp-scoped"
     agent_id = await create_agent(
         c,
         auth,
@@ -87,7 +93,7 @@ async def test_acp_tool_allowed_for_scoped_root_dir(env) -> None:
         config={
             "backend": {
                 "type": "local_shell",
-                "root_dir": "/tmp/octop-acp-scoped",
+                "root_dir": host_path_text(scoped_root),
                 "virtual_mode": True,
             }
         },
