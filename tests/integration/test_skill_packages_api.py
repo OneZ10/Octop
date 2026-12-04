@@ -345,7 +345,9 @@ async def test_writable_package_list_respects_creator_permissions(
 async def test_regular_user_cannot_push_to_another_users_package(
     env_alice_bob_agent: Any,
 ) -> None:
-    client, _server, alice_auth, bob_auth, alice_agent_id = env_alice_bob_agent
+    client, server, alice_auth, bob_auth, alice_agent_id = env_alice_bob_agent
+    alice = next(user for user in server.services.user_repo.list() if user.username == "alice")
+    await server.user_manager.set_permissions("alice", [*alice.permissions, "skills"])
     bob_package = (
         await client.post(
             "/api/skill-packages",

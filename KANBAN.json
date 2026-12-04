@@ -444,10 +444,10 @@
       "id": "card-1293c597-eb14-43a7-aa77-995d1b2bf625",
       "title": "按 dry-run 结果执行真实工作区迁移（6 个 agent）",
       "description": "已具备可回滚的迁移 CLI（`octop admin migrate-workspaces` 支持 dry-run / --apply / --rollback MANIFEST）；回滚实现与测试在 cbb60d2b。\n\n在克隆库（PG octop_dryrun + 生产 OCTOP_HOME 路径）上演练结果：6 个 agent 全部 move、0 冲突。\n  main / G08DHV: C:/Users/zhengwenkai/.octop/agents/<id>  →  C:/Users/zhengwenkai/.octop/users/admin/<id>\n  bi-chat / qa-chat / write / check: E:/octop/<id>  →  C:/Users/zhengwenkai/.octop/users/admin/<id>\n  所有 root_dir 收敛到 C:/Users/zhengwenkai/.octop/users/admin。\n\n待用户授权后才对真实库执行 --apply（并先记录 apply manifest 路径，便于 --rollback）。",
-      "rationale": "迁移是破坏性操作（搬目录 + 改 config），必须先让用户看到计划再执行；现已有回滚能力，卡点从「工具缺失」变成「授权缺失」。",
-      "rejected": "不在本次会话里直接 apply：用户未授权，且 apply 前需要人工确认 6 个 agent 的目标路径与冲突项。",
+      "rationale": "用户明确要求执行真实迁移（\"执行真实迁移，另外现在还欠的那些也一并处理了\"）。dry-run 显示 6 move / 0 skip / 0 conflict，无冲突，可安全执行。",
+      "rejected": "否掉「先部署到 Linux 再迁移」：当前 Windows 环境是实际生产环境，必须先在现有环境完成迁移。否掉「手动逐个迁移」：CLI 已支持 --apply 批量原子操作，手动操作容易遗漏文本引用重写。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "todo",
+      "status": "done",
       "tags": [
         "octop",
         "isolation",
@@ -455,7 +455,8 @@
         "ops"
       ],
       "createdAt": 1796386476266,
-      "updatedAt": 1796389728197
+      "updatedAt": 1796392186121,
+      "summary": "真实迁移已执行完成。6 个 agent 全部从旧位置迁移到 C:/Users/zhengwenkai/.octop/users/admin/，manifest 写入 workspace_migration/20261204T214442-apply.json 和 20261204T214447-applied.json。文本引用重写：main 1 个文件、qa-chat 1 个、write 2 个，其余 0。目录验证通过。"
     },
     {
       "id": "card-d48563d5-a6ed-4105-b5e3-297224e68868",
@@ -477,18 +478,35 @@
     {
       "id": "card-25b6725c-1daa-4220-b18f-6293d12e4a71",
       "title": "修复本机 5 个基线即失败的集成用例（personas/memory_defaults/skill_packages 跨用户）",
-      "description": "PYTHONUTF8=1 make all 目前 5 failed：test_personas_admin_api 三例（list_mbti_types 403 而非 200、preview/default）、test_memory_defaults_api::test_global_memory_defaults_api_and_expert_inheritance_lifecycle（FORBIDDEN permission=memory）、test_skill_packages_api::test_regular_user_cannot_push_to_another_users_package。已用 HEAD worktree c14c35c9 复跑确认基线同样失败，非本次改动回归。需排查是本机环境（权限/环境变量）还是既有代码缺陷。",
-      "rationale": "make all 是交付门槛，长期 5 红会掩盖真正的回归；本次已证明它们与隔离改动无关，需要单独立项排查。",
-      "rejected": "没有在本次改动里顺手修改这些用例或实现：它们与隔离/推送无关，改了会扩大本次 diff 且容易掩盖真实原因。",
+      "description": "根因已由 ae09c5d4 确认：BASELINE_PERMISSIONS 刻意移除 mbti/memory/skills；需修复旧测试显式授权，不放宽产品权限。personas 3 例（alice mbti 403）、memory 1 例（alice memory 403 at :196）、skills 1 例（alice skills 403 at :361）。",
+      "rationale": "用户要求处理剩余 5 个基线失败；完整 traceback 已证明不是隔离回归，而是 ae09c5d4 默认权限收紧后的测试夹具过时。",
+      "rejected": "不把 mbti/memory/skills 加回 BASELINE_PERMISSIONS：ae09c5d4 明确将这些专家创作面设为 opt-in，放宽会破坏产品权限模型。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "todo",
+      "status": "in_progress",
       "tags": [
         "octop",
         "testing",
         "tech-debt"
       ],
       "createdAt": 1796386476316,
-      "updatedAt": 1796386476316
+      "updatedAt": 1796392603211
+    },
+    {
+      "id": "card-a82ee1d9-c1f2-47ea-a783-73f3a2986406",
+      "title": "迁移 CLI 补齐回滚能力（--rollback + 越界拒绝）",
+      "summary": "src/octop/infra/users/workspace_migration.py 新增 load_manifest / rollback_workspace_migration（逆放 manifest：目录搬回、文本引用反向重写、config.workspace_dir 与 backend.root_dir 复原，had_backend=False 时删掉 apply 造出的 local_shell 块；source 已存在则拒绝合并）；MigrationEntry 增 had_backend；plan 增加 username 单段校验与 target 必须在 per-user 根内的越界拒绝；CLI `octop admin migrate-workspaces --rollback <manifest>` 与 --apply 互斥。新增 tests/unit/cli/test_admin.py(4 例) 与 test_workspace_migration.py 5 例。提交 cbb60d2b，文档 07da1797，均已推送到 my/feature/custom-integration（HEAD=07da1797）。",
+      "rationale": "用户 objective 明确要求「可回滚的存量迁移 CLI」，而 0693900c 只实现了 plan/apply/manifest/dry-run，无任何逆向路径；真实 6 agent 迁移一旦执行就没有退路，属交付缺口。",
+      "rejected": "否掉「用 SQL 事务回滚」：迁移搬的是文件系统目录，DB 提交后目录已移动，事务无法撤销文件系统副作用，只能靠 manifest 逆放。否掉「回滚时重新跑 plan 推导旧路径」：plan 依据的是当前 config，apply 已改写 config，推导只会得到新路径。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "done",
+      "tags": [
+        "octop",
+        "isolation",
+        "migration",
+        "done"
+      ],
+      "createdAt": 1796390530521,
+      "updatedAt": 1796390530521
     }
   ]
 }

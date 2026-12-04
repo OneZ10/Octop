@@ -22,6 +22,8 @@ from tests.support.auth import create_agent
 @pytest.fixture
 async def env(env_admin_alice):
     client, srv, admin_auth, alice_auth = env_admin_alice
+    alice = next(user for user in srv.services.user_repo.list() if user.username == "alice")
+    await srv.user_manager.set_permissions("alice", [*alice.permissions, "mbti"])
     await create_agent(
         client,
         admin_auth,

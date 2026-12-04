@@ -183,6 +183,8 @@ async def test_global_memory_defaults_api_and_expert_inheritance_lifecycle(
     )
     assert r_denied_put.status_code == 403
 
+    await srv.user_manager.set_permissions("alice", ["memory"])
+
     r_alice_agent = await client.post(
         "/api/agents",
         headers=user_auth,
