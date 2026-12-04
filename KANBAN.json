@@ -375,17 +375,17 @@
       "id": "card-54d2e538-d5d4-494b-9c23-b3aa869bf958",
       "title": "修复本机 git pre-commit hook 无法执行（Windows Permission denied）",
       "description": ".githooks/pre-commit 在 Windows 下被 git 以 `env: failed to run command ...: Permission denied` 拒绝，导致所有 commit 必须 --no-verify 绕过，等于失去 make all 的本地守卫。",
-      "rationale": "提交 ae09c5d4 时发现：即使 chmod +x .githooks/pre-commit 且不设 SKIP_PRECOMMIT，git 调用该脚本仍被拒；手动 bash .githooks/pre-commit 可以正常跑绿。这意味着本机每次提交都绕过了 format+lint+test 守卫，长期会让红测试有机会落地，需要在下次动提交前解决。",
-      "rejected": "没有改用 `git commit --no-verify` 常态化作为方案（已临时用过一次），也没有改 core.hooksPath 指向别的脚本——那会放弃仓库统一的 make all 守卫。",
+      "rationale": "诊断确认：niubash env 对无扩展名脚本永远返回 126 Permission denied（env .tmp_env_probe.sh → 127）；Makefile REPO_ROOT=$(shell pwd) 在 niubash make 下展开为含中文 Windows 路径，niubash sh 无法 cd；Git for Windows make 可 cd /e/桌面/... 但 REPO_ROOT 覆盖为 /e/... 时 format-frontend 通过。部署仓服务运行中，未使用 pre-commit hook。",
+      "rejected": "已回退 Makefile REPO_ROOT 修改为 $(shell pwd)（原生 bash 下 pwd 输出 /e/... 正确，niubash make 下仍乱码）；未改 .githooks/pre-commit shebang（env 机制 bug 不在文件权限）。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "todo",
+      "status": "in_progress",
       "tags": [
         "octop",
         "tooling",
         "git"
       ],
       "createdAt": 1796312580867,
-      "updatedAt": 1796312580867
+      "updatedAt": 1796397573685
     },
     {
       "id": "card-6564d2c2-9525-4abf-81d4-da6d15244212",
@@ -479,17 +479,18 @@
       "id": "card-25b6725c-1daa-4220-b18f-6293d12e4a71",
       "title": "修复本机 5 个基线即失败的集成用例（personas/memory_defaults/skill_packages 跨用户）",
       "description": "根因已由 ae09c5d4 确认：BASELINE_PERMISSIONS 刻意移除 mbti/memory/skills；需修复旧测试显式授权，不放宽产品权限。personas 3 例（alice mbti 403）、memory 1 例（alice memory 403 at :196）、skills 1 例（alice skills 403 at :361）。",
-      "rationale": "用户要求处理剩余 5 个基线失败；完整 traceback 已证明不是隔离回归，而是 ae09c5d4 默认权限收紧后的测试夹具过时。",
-      "rejected": "不把 mbti/memory/skills 加回 BASELINE_PERMISSIONS：ae09c5d4 明确将这些专家创作面设为 opt-in，放宽会破坏产品权限模型。",
+      "rationale": "权限系统 ae09c5d4 把 BASELINE_PERMISSIONS 改为显式白名单，mbti/memory/skills 属 opt-in 专家创作面，测试夹具过时导致 403。",
+      "rejected": "不放宽 BASELINE_PERMISSIONS（破坏产品意图）；不整体给共享夹具 alice 加权限（会掩盖越权断言）；不移交 HTTP API（会引入路由依赖）。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "in_progress",
+      "status": "done",
       "tags": [
         "octop",
         "testing",
         "tech-debt"
       ],
       "createdAt": 1796386476316,
-      "updatedAt": 1796392603211
+      "updatedAt": 1796397370036,
+      "summary": "逐测试给 alice 授予最小权限（srv.user_manager.set_permissions）：personas+mbti、memory_defaults+memory、skill_packages+skills。验证：PYTHONUTF8=1 .venv/Scripts/python.exe -m pytest 三文件 -q --tb=short → 35 passed, 2 warnings in 126.23s。提交 153503e2，已推送 my/feature/custom-integration 与部署仓 main。"
     },
     {
       "id": "card-a82ee1d9-c1f2-47ea-a783-73f3a2986406",
@@ -507,6 +508,21 @@
       ],
       "createdAt": 1796390530521,
       "updatedAt": 1796390530521
+    },
+    {
+      "id": "card-bfde9c08-877b-4f8c-80cd-3c82363e80cf",
+      "title": "修复 tests/unit/agents/test_laya_runtime.py::test_install_reports_ready_and_keeps_log 基线失败",
+      "description": "test-fast 唯一失败：assert started is True 实际 False（tests/unit/agents/test_laya_runtime.py:120）。已在基线提交 c14c35c9 复跑同样失败，属非本改动回归。",
+      "rationale": "make test-fast 绿闸要求 0 failed；该用例在基线即失败，影响交付验证。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "in_progress",
+      "tags": [
+        "octop",
+        "testing",
+        "tech-debt"
+      ],
+      "createdAt": 1796397370121,
+      "updatedAt": 1796397573739
     }
   ]
 }
