@@ -13,6 +13,12 @@ rewrites the persisted config in one pass.
 conflict, writes a replayable manifest before touching the filesystem, then
 moves directories and updates ``agents.config_json``.
 
+``rollback_workspace_migration`` replays an applied manifest backwards: it
+moves each workspace back to its recorded source and restores the exact
+``workspace_dir`` / ``backend.root_dir`` values apply overwrote. The
+manifest carries no config blobs, so no credentials are copied to disk;
+only the two fields apply touches are recorded and restored.
+
 Remote backends (cos/s3/oss/…), managed agents and agents without an owner are
 left untouched — their workspace is not a host directory in the user's root.
 """
@@ -58,6 +64,9 @@ class MigrationEntry:
     status: str
     detail: str = ""
     workspace_exists: bool = True
+    # Apply writes a whole backend block when the agent had none; rollback
+    # needs to know whether to restore root_dir or drop the block again.
+    had_backend: bool = True
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -71,6 +80,7 @@ class MigrationEntry:
             "status": self.status,
             "detail": self.detail,
             "workspace_exists": self.workspace_exists,
+            "had_backend": self.had_backend,
         }
 
 
@@ -141,6 +151,23 @@ def _non_empty_dir(path: Path) -> bool:
         return False
 
 
+def _is_single_path_segment(value: str) -> bool:
+    """True when *value* is one directory name that cannot traverse upward."""
+    text = (value or "").strip()
+    if not text or text in {".", ".."}:
+        return False
+    return not any(sep in text for sep in ("/", "\\", ":"))
+
+
+def _target_within_root(target: Path, root: str) -> bool:
+    """Confirm the planned workspace really sits under the per-user root."""
+    try:
+        Path(target).resolve().relative_to(Path(root).resolve())
+    except (OSError, ValueError):
+        return False
+    return True
+
+
 def plan_workspace_migration(
     services: Any,
     *,
@@ -164,7 +191,9 @@ def plan_workspace_migration(
         if owner is None:
             continue
         username = str(getattr(owner, "username", "") or "")
-        if not username:
+        # A username is used verbatim as one path segment; a value with a
+        # separator or drive letter would let the target escape the root.
+        if not _is_single_path_segment(username):
             continue
 
         config = _parse_config(row.config_json)
@@ -197,6 +226,21 @@ def plan_workspace_migration(
             continue
 
         target_workspace = Path(target_root) / row.agent_id
+        if not _target_within_root(target_workspace, target_root):
+            plan.entries.append(
+                MigrationEntry(
+                    agent_id=row.agent_id,
+                    user_id=user_id,
+                    username=username,
+                    from_workspace=host_path_text(current_workspace),
+                    to_workspace=host_path_text(target_workspace),
+                    from_root_dir=current_root,
+                    to_root_dir=target_root,
+                    status=STATUS_CONFLICT,
+                    detail="target_outside_user_root",
+                )
+            )
+            continue
         entry = MigrationEntry(
             agent_id=row.agent_id,
             user_id=user_id,
@@ -207,6 +251,7 @@ def plan_workspace_migration(
             to_root_dir=target_root,
             status=STATUS_MOVE,
             workspace_exists=current_workspace.exists(),
+            had_backend=isinstance(config.get("backend"), dict),
         )
 
         if _local_backend_kind(config) is None:
@@ -303,6 +348,9 @@ def apply_workspace_migration(services: Any, plan: MigrationPlan) -> dict[str, A
                 backend["root_dir"] = entry.to_root_dir
                 config["backend"] = backend
             else:
+                # No backend block existed, so it inherited the create-time
+                # default. Materialize the rooted one apply needs, and keep
+                # ``had_backend=False`` so rollback drops it again.
                 config["backend"] = {
                     "type": "local_shell",
                     "root_dir": entry.to_root_dir,
@@ -320,3 +368,84 @@ def apply_workspace_migration(services: Any, plan: MigrationPlan) -> dict[str, A
         "final_manifest": str(final),
         "moved": moved,
     }
+
+
+def load_manifest(path: str | Path) -> MigrationPlan:
+    """Rebuild a :class:`MigrationPlan` from a manifest written by apply."""
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError("manifest is not a JSON object")
+    entries: list[MigrationEntry] = []
+    for item in raw.get("entries") or []:
+        if not isinstance(item, dict):
+            continue
+        entries.append(
+            MigrationEntry(
+                agent_id=str(item.get("agent_id") or ""),
+                user_id=int(item.get("user_id") or 0),
+                username=str(item.get("username") or ""),
+                from_workspace=str(item.get("from_workspace") or ""),
+                to_workspace=str(item.get("to_workspace") or ""),
+                from_root_dir=item.get("from_root_dir"),
+                to_root_dir=str(item.get("to_root_dir") or ""),
+                status=str(item.get("status") or STATUS_SKIP),
+                detail=str(item.get("detail") or ""),
+                workspace_exists=bool(item.get("workspace_exists", True)),
+                had_backend=bool(item.get("had_backend", True)),
+            )
+        )
+    return MigrationPlan(
+        entries=entries,
+        per_user_root=str(raw.get("per_user_root") or ""),
+        applied=bool(raw.get("applied")),
+    )
+
+
+def rollback_workspace_migration(services: Any, plan: MigrationPlan) -> dict[str, Any]:
+    """Undo an applied plan: move each workspace back and restore its config.
+
+    Replays only ``move`` entries. A listed source that already exists on disk
+    is a conflict: rollback refuses rather than merging two trees. The manifest
+    records only ``workspace_dir`` and ``backend.root_dir`` — the two fields
+    apply writes — so nothing sensitive is captured.
+    """
+    blocked = [
+        entry
+        for entry in plan.moves
+        if entry.from_workspace and Path(entry.from_workspace).exists()
+    ]
+    if blocked:
+        raise ValueError(
+            "source already exists, refusing to merge: "
+            + ", ".join(entry.agent_id for entry in blocked)
+        )
+    for entry in plan.entries:
+        if entry.status != STATUS_MOVE or not entry.from_workspace:
+            continue
+        source = Path(entry.from_workspace)
+        target = Path(entry.to_workspace)
+        if target.exists() and not _same_path(source, target):
+            source.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(target), str(source))
+            _rewrite_text_references(source, entry.to_workspace, entry.from_workspace)
+        else:
+            source.mkdir(parents=True, exist_ok=True)
+        row = services.agent_repo.get(entry.agent_id)
+        if row is None:
+            continue
+        config = _parse_config(row.config_json)
+        config["workspace_dir"] = entry.from_workspace
+        if entry.had_backend:
+            backend = config.get("backend")
+            if isinstance(backend, dict):
+                backend = dict(backend)
+                backend["root_dir"] = entry.from_root_dir or ""
+                config["backend"] = backend
+        else:
+            config.pop("backend", None)
+        services.agent_repo.update_config(
+            entry.agent_id, config_json=json.dumps(config, ensure_ascii=False)
+        )
+    plan.applied = False
+    final = write_manifest(plan, paths=services.paths, mode="rolled-back")
+    return {"final_manifest": str(final), "restored": [e.as_dict() for e in plan.moves]}

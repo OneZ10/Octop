@@ -129,18 +129,41 @@ def rotate_jwt_secret() -> None:
     help="Parent directory for per-user roots (default: OCTOP_PER_USER_ROOT or config).",
 )
 @click.option("--apply", "do_apply", is_flag=True, help="Move directories and rewrite configs.")
-def migrate_workspaces(per_user_root: str | None, do_apply: bool) -> None:
+@click.option(
+    "--rollback",
+    "manifest_path",
+    default=None,
+    help="Undo an applied run from its manifest path.",
+)
+def migrate_workspaces(
+    per_user_root: str | None, do_apply: bool, manifest_path: str | None
+) -> None:
     """Move local agent workspaces into per-user roots.
 
     Prints the reviewed plan by default; nothing on disk changes without
     ``--apply``. Apply refuses a plan that contains target conflicts.
+    ``--rollback MANIFEST`` replays an applied manifest backwards.
     """
     from octop.cli.support.db import open_cli_services
     from octop.infra.users.workspace_migration import (
         apply_workspace_migration,
+        load_manifest,
         plan_workspace_migration,
+        rollback_workspace_migration,
         write_manifest,
     )
+
+    if manifest_path:
+        if do_apply:
+            raise click.ClickException("--rollback and --apply are mutually exclusive")
+        with open_cli_services() as services:
+            try:
+                manifest = load_manifest(manifest_path)
+                result = rollback_workspace_migration(services, manifest)
+            except ValueError as exc:
+                raise click.ClickException(str(exc)) from exc
+        click.echo(_json.dumps(result, indent=2))
+        return
 
     with open_cli_services() as services:
         plan = plan_workspace_migration(services, per_user_root=per_user_root)

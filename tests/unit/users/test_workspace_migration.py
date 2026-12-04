@@ -17,7 +17,9 @@ from octop.infra.users.workspace_migration import (
     STATUS_MOVE,
     STATUS_SKIP,
     apply_workspace_migration,
+    load_manifest,
     plan_workspace_migration,
+    rollback_workspace_migration,
 )
 from octop.infra.utils.paths import PathLayout
 
@@ -200,3 +202,90 @@ def test_cli_dry_run_then_apply(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
     applied = runner.invoke(cli, ["admin", "migrate-workspaces", "--apply"])
     assert applied.exit_code == 0, applied.output
     assert (tmp_path / "tenant" / "alice" / "helper").is_dir()
+
+
+def test_apply_records_original_config_for_rollback(tmp_path: Path) -> None:
+    services = _services(tmp_path, per_user_root=str(tmp_path / "tenant"))
+    user_id = services.user_repo.create(username="alice", password_hash="h", role="user")
+    old_ws = tmp_path / "old" / "helper"
+    _make_agent(services, agent_id="helper", user_id=user_id, workspace=old_ws, root_dir="/")
+
+    plan = plan_workspace_migration(services)
+    result = apply_workspace_migration(services, plan)
+    manifest = json.loads(Path(result["manifest"]).read_text(encoding="utf-8"))
+
+    entry = manifest["entries"][0]
+    assert entry["from_root_dir"] == "/"
+    assert entry["had_backend"] is True
+
+
+def test_rollback_moves_workspace_back_and_restores_config(tmp_path: Path) -> None:
+    services = _services(tmp_path, per_user_root=str(tmp_path / "tenant"))
+    user_id = services.user_repo.create(username="alice", password_hash="h", role="user")
+    old_ws = tmp_path / "old" / "helper"
+    _make_agent(services, agent_id="helper", user_id=user_id, workspace=old_ws, root_dir="/")
+    (old_ws / "notes.md").write_text(f"workspace was {old_ws.as_posix()}", encoding="utf-8")
+
+    plan = plan_workspace_migration(services)
+    applied = apply_workspace_migration(services, plan)
+    restored = rollback_workspace_migration(services, load_manifest(applied["manifest"]))
+
+    assert old_ws.is_dir()
+    assert not (tmp_path / "tenant" / "alice" / "helper").exists()
+    assert (old_ws / "notes.md").read_text(encoding="utf-8") == (
+        f"workspace was {old_ws.as_posix()}"
+    )
+    config = json.loads(services.agent_repo.get("helper").config_json)
+    assert config["workspace_dir"] == old_ws.as_posix()
+    assert config["backend"]["root_dir"] == "/"
+    assert Path(restored["final_manifest"]).exists()
+
+
+def test_rollback_refuses_when_source_exists(tmp_path: Path) -> None:
+    services = _services(tmp_path, per_user_root=str(tmp_path / "tenant"))
+    user_id = services.user_repo.create(username="alice", password_hash="h", role="user")
+    old_ws = tmp_path / "old" / "helper"
+    _make_agent(services, agent_id="helper", user_id=user_id, workspace=old_ws, root_dir="/")
+
+    plan = plan_workspace_migration(services)
+    applied = apply_workspace_migration(services, plan)
+    old_ws.mkdir(parents=True, exist_ok=True)
+    (old_ws / "keep.txt").write_text("do not merge", encoding="utf-8")
+
+    with pytest.raises(ValueError):
+        rollback_workspace_migration(services, load_manifest(applied["manifest"]))
+    assert (old_ws / "keep.txt").exists()
+
+
+def test_plan_skips_user_with_unsafe_username(tmp_path: Path) -> None:
+    services = _services(tmp_path, per_user_root=str(tmp_path / "tenant"))
+    # create() does not validate the username shape, so a legacy row can name a
+    # path segment that would escape the per-user root. The planner must skip it.
+    user_id = services.user_repo.create(username="../escape", password_hash="h", role="user")
+    _make_agent(
+        services,
+        agent_id="helper",
+        user_id=user_id,
+        workspace=tmp_path / "old" / "helper",
+        root_dir="/",
+    )
+
+    plan = plan_workspace_migration(services)
+
+    assert plan.entries == []
+
+
+def test_cli_rejects_rollback_together_with_apply(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("OCTOP_HOME", str(tmp_path / ".octop"))
+    from octop.cli.main import cli
+
+    manifest = tmp_path / "manifest.json"
+    manifest.write_text("{}", encoding="utf-8")
+    result = CliRunner().invoke(
+        cli, ["admin", "migrate-workspaces", "--rollback", str(manifest), "--apply"]
+    )
+
+    assert result.exit_code != 0
+    assert "mutually exclusive" in result.output
