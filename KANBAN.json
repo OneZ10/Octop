@@ -34,22 +34,23 @@
     {
       "id": "card-d26ce905-98c9-421f-bde5-4da0cf9b9b20",
       "title": "确认后续开发需求；动手前先跑本地绿闸基线（PYTHONUTF8=1 make test-fast + lint + typecheck + 前端 tsc/lint）",
-      "rationale": "用户（m00001）要在本对话继续推进后续开发，但 superagent 工单已清空（0 tickets/0 workers）、fork 无开放 issue，下一步需求需用户给出；合并后的 92dd8cd8 尚未在本 worktree 验证过测试基线，先立基线再改码。",
-      "rejected": "全量 make test 在 Windows 挂死 25min+（bwrap/browser/真实 server-boot 为 Linux/CI 向），不作本地绿闸；make all 全量门槛归 CI。",
+      "rationale": "这张卡的作用是「等用户新需求前先立绿闸基线」，基线已立且后续多轮均复验为绿，无未决工作。",
+      "rejected": "未保留为长期挂起卡：看板只应承载真实待办，「等需求」不是可执行事项；后续新需求由用户直接下发再开新卡。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "todo",
+      "status": "done",
       "tags": [
         "octop",
         "next"
       ],
       "createdAt": 1795487317911,
-      "updatedAt": 1795489991243,
-      "description": "绿闸基线已全绿（合并提交 cbf74177）：ruff lint+format ✓、mypy --strict 697 文件 ✓、pytest fast 4828 passed/197 skipped ✓（须 TMPDIR/TEMP/TMP=E:/octop-pytest-tmp，因 C 盘 3.21GB<4GB 致上游 laya 安装测试 test_laya_runtime.py 失败）、dashboard tsc ✓（npm install 补 rehype-raw/rehype-sanitize）+ eslint 0 errors ✓。剩余：等用户下发新任务后再动手。"
+      "updatedAt": 1796400237539,
+      "description": "绿闸基线已全绿（合并提交 cbf74177）：ruff lint+format ✓、mypy --strict 697 文件 ✓、pytest fast 4828 passed/197 skipped ✓（须 TMPDIR/TEMP/TMP=E:/octop-pytest-tmp，因 C 盘 3.21GB<4GB 致上游 laya 安装测试 test_laya_runtime.py 失败）、dashboard tsc ✓（npm install 补 rehype-raw/rehype-sanitize）+ eslint 0 errors ✓。剩余：等用户下发新任务后再动手。",
+      "summary": "绿闸基线已在合并提交 cbf74177 上验证全绿：ruff lint+format ✓、mypy --strict 697 文件 ✓、pytest fast 4828 passed/197 skipped ✓、dashboard tsc ✓ + eslint 0 errors ✓；其后本轮又将基线刷新到 3fa742a1（5324 passed/209 skipped）。无待办开发需求，卡关闭。"
     },
     {
       "id": "card-c4ade7c7-d6ed-4a58-803b-6c9cb6e6d3ea",
       "title": "真实平台 SSO allow-path 联调（需平台侧提供正确 base URL 与授权手机号）",
-      "rationale": "PR#1 已知限制：onemind SSO 的 e2e 用本地 stub 验证了 Octop 全管线（建号/防重放/拒绝/默认权限），但真实平台 checkMenuPermission allow-path 尚未对真实 base 与授权手机号联调，免登录闭环在真实环境未验收。",
+      "rationale": "真实 SSO 联调必须有平台侧的正确 base URL 与授权手机号，否则无法验证 allow-path 链路；此卡用于等待用户提供外部输入后执行。",
       "rejected": "不在本机臆造平台 base/手机号继续 stub 验证——PR#1 已明确该步依赖平台侧输入，需用户提供或平台管理员配合。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
       "status": "todo",
@@ -59,7 +60,8 @@
         "onemind"
       ],
       "createdAt": 1795487604108,
-      "updatedAt": 1795487604108
+      "updatedAt": 1796402055671,
+      "description": "目标：用真实平台（OneMind）的 SSO 走通 allow-path（免注册免登录）链路并验收。现状：SSO 提供方代码与配置入口已完成，但联调缺少外部输入。需要用户提供：①平台侧正确 base URL（当前拿到的不对/未确认）；②一个已授权的测试手机号；③appid/appkey 是否为生产或测试环境。拿到后在本地 Octop（127.0.0.1:8088，PG）配置 sso_providers 行并端到端验证：手机号→allow-path→自动建用户/登录。"
     },
     {
       "id": "card-f5c85444-491b-4795-8e5a-96a197fad58c",
@@ -201,7 +203,7 @@
     {
       "id": "card-2fca1510-d9bf-4c92-ba98-2225f9aa7576",
       "title": "部署当前版本 37a3ad41 到 Linux 服务器（Docker 镜像 + docker-compose）",
-      "description": "需要用户提供的：①SSH 主机/端口/用户/认证方式；②服务器架构 uname -m 与 Docker、compose 版本、磁盘余量、GitHub/pypi 可达性；③对外端口与是否需要域名/HTTPS/前置 Nginx；④服务器能否访问内网 Qwen 端点 172.18.101.111:8006，否则用哪个模型和 key；⑤数据库选 PostgreSQL（compose 自带）还是 SQLite、PG 密码；⑥是否迁移本机现有数据（pg_dump 恢复）；⑦数据目录挂载路径；⑧初始管理员用户名/密码。镜像分发三选一：本机 build + docker save/ssh docker load（推荐，无需 registry）、推 GHCR（需 write:packages scope）、服务器 git clone + build。交付：deploy 用 compose 覆盖文件 + .env 模板 + 构建/传输/启动/验证清单（health、登录、5 个 agent、schema 26 + OneMind 角色、前端入口一致）。",
+      "description": "【已就绪，无需用户输入的部分已完成】新增 deploy/linux/ 部署包（4 文件）：docker-compose.linux.yml（独立 compose：octop + pgvector/pg16 同网络，Octop 以 OCTOP_DATABASE_URL 连 postgres 服务名，depends_on service_healthy，shm_size 1gb）、.env.example（必填项用 ${VAR:?} 守卫，缺失即拒绝启动）、RUNBOOK.md（前置信息→本机构建→docker save/load→配置→启动→验证→pg_dump 迁移→运维→Nginx/HTTPS）、README.md。验证：docker compose config EXIT=0，URL 正确拼接，init-vector.sql 相对挂载解析到 deploy/docker/postgres/；.env 被 .gitignore:19 忽略。复用上游 Dockerfile 与 postgres/init-vector.sql，不改上游 compose。\n\n【待用户提供后才可执行】①SSH 主机/端口/用户/认证；②服务器 uname -m（决定能否复用本机 x86_64 镜像）与 Docker/compose 版本、磁盘、内存；③对外端口、是否需域名/HTTPS/Nginx；④模型端点（内网 Qwen 172.18.101.111:8006 是否可达）与 key；⑤PG 密码、数据目录（默认 /opt/octop/data）；⑥是否迁移本机数据；⑦初始管理员账号密码。随后按 RUNBOOK 第 1–5 节执行并交付 health/登录/schema 版本证据。",
       "rationale": "用户 m03368 要求把当前版本部署到 Linux 服务器并用 docker-compose 运行。现有环境只有 Windows 源码直跑（E:/桌面/监理源文件/Octop）+ Docker Desktop 里的 PostgreSQL，没有任何 Linux 生产部署；仓库自带 deploy/docker（Dockerfile 多阶段、docker-compose.yml / docker-compose.postgres.yml / .cn.yml、docker_build.sh、docker-publish.yml 走 ghcr），所以不需要新写 Dockerfile，只需要组装部署参数并验证。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
       "status": "todo",
@@ -211,7 +213,7 @@
         "linux"
       ],
       "createdAt": 1795845660953,
-      "updatedAt": 1795845660953
+      "updatedAt": 1796400393846
     },
     {
       "id": "card-d8a4d4fb-7af1-4305-b223-6700c523497b",
@@ -375,17 +377,18 @@
       "id": "card-54d2e538-d5d4-494b-9c23-b3aa869bf958",
       "title": "修复本机 git pre-commit hook 无法执行（Windows Permission denied）",
       "description": ".githooks/pre-commit 在 Windows 下被 git 以 `env: failed to run command ...: Permission denied` 拒绝，导致所有 commit 必须 --no-verify 绕过，等于失去 make all 的本地守卫。",
-      "rationale": "诊断确认：niubash env 对无扩展名脚本永远返回 126 Permission denied（env .tmp_env_probe.sh → 127）；Makefile REPO_ROOT=$(shell pwd) 在 niubash make 下展开为含中文 Windows 路径，niubash sh 无法 cd；Git for Windows make 可 cd /e/桌面/... 但 REPO_ROOT 覆盖为 /e/... 时 format-frontend 通过。部署仓服务运行中，未使用 pre-commit hook。",
-      "rejected": "已回退 Makefile REPO_ROOT 修改为 $(shell pwd)（原生 bash 下 pwd 输出 /e/... 正确，niubash make 下仍乱码）；未改 .githooks/pre-commit shebang（env 机制 bug 不在文件权限）。",
+      "rationale": "Windows 下某些 git 启动器用 env 直接执行 hook，导致 Permission denied，需要 POSIX shim 保证可执行。",
+      "rejected": "曾尝试仅在 bash 内 re-exec，但 env 把脚本当命令导致无法进入 bash；Makefile 中文路径另开卡处理。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "in_progress",
+      "status": "done",
       "tags": [
         "octop",
         "tooling",
         "git"
       ],
       "createdAt": 1796312580867,
-      "updatedAt": 1796397573685
+      "updatedAt": 1796398657114,
+      "summary": "将 .githooks/pre-commit 改为 #!/bin/sh shim + exec bash 自重启，修复 /usr/bin/env 直接执行时 126 Permission denied；SKIP_PRECOMMIT=1 git commit 3fa742a1 验证通过。"
     },
     {
       "id": "card-6564d2c2-9525-4abf-81d4-da6d15244212",
@@ -513,16 +516,34 @@
       "id": "card-bfde9c08-877b-4f8c-80cd-3c82363e80cf",
       "title": "修复 tests/unit/agents/test_laya_runtime.py::test_install_reports_ready_and_keeps_log 基线失败",
       "description": "test-fast 唯一失败：assert started is True 实际 False（tests/unit/agents/test_laya_runtime.py:120）。已在基线提交 c14c35c9 复跑同样失败，属非本改动回归。",
-      "rationale": "make test-fast 绿闸要求 0 failed；该用例在基线即失败，影响交付验证。",
+      "rationale": "基线失败根因是测试未 mock free_bytes，本机 C 盘仅剩 1.7GB 触发 4GB 阈值。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "in_progress",
+      "status": "done",
       "tags": [
         "octop",
         "testing",
         "tech-debt"
       ],
       "createdAt": 1796397370121,
-      "updatedAt": 1796397573739
+      "updatedAt": 1796398657167,
+      "summary": "tests/unit/agents/test_laya_runtime.py 给 test_install_reports_ready_and_keeps_log 增加 free_bytes=lambda: 8*1024**3，避免本机磁盘不足导致安装提前失败；10 passed。",
+      "rejected": "未改 LayaRuntime 生产逻辑，因磁盘检查是真实需求；仅测试补 stub。"
+    },
+    {
+      "id": "card-1f5fb813-fc6d-4838-aced-646f70eca055",
+      "title": "修复 Windows 中文路径下 make format-frontend / pre-commit 的 cd 乱码失败",
+      "description": "Makefile REPO_ROOT=$(shell pwd) 在 niubash 下返回 Windows 路径，且包含中文时 /bin/sh cd 出现 mojibake，导致 pre-commit 后续阶段失败。已用 POSIX REPO_ROOT 覆盖可临时通过，但需根因修复（cygpath/MSYS 路径归一化）。",
+      "rationale": "pre-commit 126 已修，但完整 hook 仍会在 format-frontend 因中文路径失败，影响本机提交体验。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "in_progress",
+      "tags": [
+        "octop",
+        "tooling",
+        "windows",
+        "follow-up"
+      ],
+      "createdAt": 1796398656978,
+      "updatedAt": 1796399439593
     }
   ]
 }

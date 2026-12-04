@@ -14,7 +14,10 @@
 SHELL := /bin/bash
 .DEFAULT_GOAL := help
 
-REPO_ROOT     := $(shell pwd)
+# Derive from this Makefile's location instead of $(shell pwd): GNU make on
+# Windows decodes $(shell) output with the ANSI code page, which corrupts
+# non-ASCII checkout paths before recipes such as `cd $(DASHBOARD_DIR)` run.
+REPO_ROOT     := $(subst \,/,$(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST))))))
 DASHBOARD_DIR := $(REPO_ROOT)/dashboard
 DASHBOARD_DEST := $(REPO_ROOT)/src/octop/dashboard
 DIST_DIR      := $(REPO_ROOT)/dist
