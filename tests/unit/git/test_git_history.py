@@ -3,18 +3,14 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+from tests.unit.git._helper import _git
 
 from octop.infra.git import HostGitTarget, get_history, resolve_git_binary
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
-
-
-def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True)
 
 
 @pytest.fixture

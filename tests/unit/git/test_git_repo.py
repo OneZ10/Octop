@@ -8,6 +8,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests.unit.git._helper import _git
 
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.git import HostGitTarget, resolve_git_binary
@@ -31,15 +32,6 @@ def target(repo: Path) -> HostGitTarget:
     binary = resolve_git_binary()
     assert binary is not None
     return HostGitTarget(repo, binary)
-
-
-def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(
-        ["git", *args],
-        cwd=str(cwd),
-        check=True,
-        capture_output=True,
-    )
 
 
 @pytest.fixture

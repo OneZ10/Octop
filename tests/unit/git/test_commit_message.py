@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+from tests.unit.git._helper import _git
 
 from octop.infra.errors import ErrorCode, OctopError
 from octop.infra.git import (
@@ -21,10 +21,6 @@ from octop.infra.git.message import (
 )
 
 needs_git = pytest.mark.skipif(shutil.which("git") is None, reason="git not installed")
-
-
-def _git(cwd: Path, *args: str) -> None:
-    subprocess.run(["git", *args], cwd=str(cwd), check=True, capture_output=True)
 
 
 def test_validate_accepts_conventional_subject() -> None:

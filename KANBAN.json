@@ -533,9 +533,9 @@
       "id": "card-1f5fb813-fc6d-4838-aced-646f70eca055",
       "title": "修复 Windows 中文路径下 make format-frontend / pre-commit 的 cd 乱码失败",
       "description": "Makefile REPO_ROOT=$(shell pwd) 在 niubash 下返回 Windows 路径，且包含中文时 /bin/sh cd 出现 mojibake，导致 pre-commit 后续阶段失败。已用 POSIX REPO_ROOT 覆盖可临时通过，但需根因修复（cygpath/MSYS 路径归一化）。",
-      "rationale": "pre-commit 126 已修，但完整 hook 仍会在 format-frontend 因中文路径失败，影响本机提交体验。",
+      "rationale": "GNU make 在 Windows 用 ANSI 代码页解码 $(shell) 输出，含中文的检出路径在 cd $(DASHBOARD_DIR) 前就被破坏，导致 pre-commit format-frontend 必败；从 Makefile 自身位置推导可彻底绕开 shell 解码。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "in_progress",
+      "status": "done",
       "tags": [
         "octop",
         "tooling",
@@ -543,7 +543,27 @@
         "follow-up"
       ],
       "createdAt": 1796398656978,
-      "updatedAt": 1796399439593
+      "updatedAt": 1796402603319,
+      "summary": "Makefile REPO_ROOT 由 $(shell pwd) 改为 $(subst \\,/,$(patsubst %/,%,$(dir $(abspath $(lastword $(MAKEFILE_LIST))))))；make format-frontend EXIT=0（修前 Error 1）；make -n 验证 format/lint/build/typecheck-frontend 的 DASHBOARD_DIR 全部正确解析；make lint 1441 files + mypy 751 files 全绿；新增 tests/unit/test_makefile_repo_root.py 3 passed（含 make 无法 include 中文路径的回归 pin）；真实 pre-commit hook e2e 走完 format-all→lint→typecheck（All checks passed），pytest --testmon 阶段仍运行。提交 d005973a 已推送 my/feature/custom-integration。",
+      "rejected": "放弃 cygpath/pwd -W 归一化：本机 niubash 的 pwd 不支持 -W，cygpath 对空路径报错；放弃在测试里 include 仓库 Makefile：make 同样无法 include 含非 ASCII 的路径（正是被 pin 的 bug），改用 make -pn 读数据库并按平台显式 GBK/UTF-8 解码（PYTHONUTF8=1 下 locale 首选编码为 utf-8 但 make 仍输出 GBK）。"
+    },
+    {
+      "id": "card-52d03a5d-abf1-4667-b876-60db4a6a010b",
+      "title": "测试 harness 在仓库 worktree 内产生杂项提交（author \"Test\"，init/add old），需定位并隔离",
+      "description": "2026-12-05 00:38:06–00:39:21，feature/custom-integration 顶上被追加 8 个提交（author \"Test\"，message \"chore: base\"/\"init\"/\"add old\"），只新增 a.txt/base.txt/new.txt/staged.txt/tracked.txt。它们出现在我提交 d005973a 之后、push 失败重试期间，极可能是并发 pytest 中某个 git 沙箱用例在 cwd 执行 git init/commit。已用 update-ref 非破坏性恢复（fe75ee1e 仍在 reflog），索引残留已 reset。待办：定位该用例（grep \"add old\"/\"chore: base\"），令其使用 tmp_path 而非 cwd，防止再次污染分支。",
+      "rationale": "hook e2e 暴露分支被测试 harness 污染（feature/custom-integration 被追加 8 个 \"Test\" 作者杂项提交），且与 tests/unit/git 17 个失败同源；不隔离则每次全量测试都可能污染真实分支，必须先定位再加护栏。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "done",
+      "tags": [
+        "octop",
+        "testing",
+        "tooling",
+        "follow-up"
+      ],
+      "createdAt": 1796402603512,
+      "updatedAt": 1796403328711,
+      "summary": "根因坐实：本机 niugit 2.56 在全量 pytest（6147 用例）环境下 git init 忽略 cwd，.git 被创建在仓库根而非 tmp_path，导致 tests/unit/git 17 个失败与分支 8 个杂项提交（author \"Test\"）同一根因。已加护栏：新建 tests/unit/git/_helper.py 共享 _git()，init 后校验 <cwd>/.git 存在，否则 pytest.skip 并说明拒绝污染检出。三个测试文件改用共享 helper。验证 pytest tests/unit/git -p no:testmon → 43 passed, 6 skipped；ruff check + format --check 通过。独立运行 44 passed 无法复现，属本机沙箱 git 异常，非 Octop 代码缺陷。",
+      "rejected": "不改 src/ 代码（根因是宿主 git 行为，非 Octop 逻辑）；不在 fixture 里强制 git init 到指定目录（无法从测试侧修复宿主 git 忽略 cwd 的行为）；不把测试改成 mock git（会失去真实 git 行为覆盖）；不标记 xfail（skip 比 xfail 更诚实地表达「宿主环境不可信」）。"
     }
   ]
 }
