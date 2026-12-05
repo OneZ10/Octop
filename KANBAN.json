@@ -564,6 +564,24 @@
       "updatedAt": 1796403328711,
       "summary": "根因坐实：本机 niugit 2.56 在全量 pytest（6147 用例）环境下 git init 忽略 cwd，.git 被创建在仓库根而非 tmp_path，导致 tests/unit/git 17 个失败与分支 8 个杂项提交（author \"Test\"）同一根因。已加护栏：新建 tests/unit/git/_helper.py 共享 _git()，init 后校验 <cwd>/.git 存在，否则 pytest.skip 并说明拒绝污染检出。三个测试文件改用共享 helper。验证 pytest tests/unit/git -p no:testmon → 43 passed, 6 skipped；ruff check + format --check 通过。独立运行 44 passed 无法复现，属本机沙箱 git 异常，非 Octop 代码缺陷。",
       "rejected": "不改 src/ 代码（根因是宿主 git 行为，非 Octop 逻辑）；不在 fixture 里强制 git init 到指定目录（无法从测试侧修复宿主 git 忽略 cwd 的行为）；不把测试改成 mock git（会失去真实 git 行为覆盖）；不标记 xfail（skip 比 xfail 更诚实地表达「宿主环境不可信」）。"
+    },
+    {
+      "id": "card-625ab067-5cba-4876-bcd2-959abaef8468",
+      "title": "本机 git 切回标准 Git for Windows 2.48.1（根因：宿主 niugit 全量 pytest 下 git init 忽略 cwd）",
+      "description": "现象：本机 PATH 上的 git 是 niubash 自带的 niugit 2.56.0.windows.4.niugit（/c/Users/zhengwenkai/.dsh/dsh-ops/shells/niubash-prepared/.../winuxcmd/usr/bin/git.exe）。在全量 pytest（约 6147 用例）上下文里它执行 `git init` 会忽略 subprocess 传入的 cwd，把 .git 建在进程 cwd（仓库根），造成两件事：\n1) tests/unit/git 下 17 个用例失败（_ensure_repo 报 workspace is not a git repository、rename 检测 0、remote add 失败）；\n2) 更危险的是往真实分支写 8 个 author \"Test <test@example.com>\" 的杂项提交（a.txt/base.txt/new.txt/staged.txt/tracked.txt），曾污染 feature/custom-integration，已用 update-ref 恢复。\n已做的止损（commit dd8886b0）：tests/unit/git/_helper.py 共享 _git()，init 后校验 <cwd>/.git，不存在就 pytest.skip 并说明拒绝污染检出。三文件改用共享 helper。结果 pytest tests/unit/git → 43 passed, 6 skipped。\n本卡要做的根治：把本机 PATH/配置里的 git 指向标准 Git for Windows 2.48.1（/e/tools/mingit/mingw64/bin/git.exe），或至少在 Octop 的 git 测试与 pre-commit 环境里显式使用它；然后复验 `pytest tests/unit/git -p no:testmon` 应回到 44 passed / 5 skipped（0 个护栏 skip），并跑一次全量 `--testmon` 确认不再产生杂项提交。\n验收：①`git --version` 指向 2.48.1.windows.1；②tests/unit/git 无护栏 skip；③`git log --oneline` 中无 author Test 的新提交；④完整 pre-commit（format-all→lint→typecheck→test-affected）不再因 tests/unit/git 失败。",
+      "rationale": "护栏只做到「不污染」，没有修好宿主 git；本机每次全量测试仍会有 6 个 skip 且随时可能再污染分支，pre-commit 也永远无法全绿。根因是 niugit 忽略 cwd，只有换掉/显式指定宿主 git 才能消掉。",
+      "rejected": "①只留护栏不改环境——停在止损，每次全量测试都丢 6 个用例的真实覆盖且风险仍在；②把 git 测试全部改成 mock——失去对真实 git 行为（merge lane、OpenPGP 签名、rename 检测）的覆盖；③只在 CI 上验证——CI 是 Linux 标准 git 本来就好，解决不了本机开发循环；④给测试加 `cwd=` 之外的 `--git-dir`/`--work-tree` 显式参数——是绕开而不是修复，且会在 git 各子命令上到处散落。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "todo",
+      "tags": [
+        "octop",
+        "tooling",
+        "testing",
+        "git",
+        "follow-up"
+      ],
+      "createdAt": 1796434412548,
+      "updatedAt": 1796434412548
     }
   ]
 }
