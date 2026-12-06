@@ -96,6 +96,9 @@ src/octop/dashboard/assets/*
 *.log
 logs/
 
+# Machine-local make overrides (never committed)
+/Makefile.local
+
 # Local monorepo dev helpers (not for upstream)
 scripts/dev-local-link.sh
 

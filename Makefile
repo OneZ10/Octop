@@ -22,6 +22,10 @@ DASHBOARD_DIR := $(REPO_ROOT)/dashboard
 DASHBOARD_DEST := $(REPO_ROOT)/src/octop/dashboard
 DIST_DIR      := $(REPO_ROOT)/dist
 
+# Optional machine-local overrides (env pinning, private paths). Never tracked;
+# -include keeps the build working when the file is absent (CI, other clones).
+-include $(REPO_ROOT)/Makefile.local
+
 # PyPI repository (override: make publish PYPI_REPO=testpypi)
 PYPI_REPO  ?= pypi
 PYPI_TOKEN ?=

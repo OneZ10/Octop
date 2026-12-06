@@ -572,7 +572,7 @@
       "rationale": "护栏只做到「不污染」，没有修好宿主 git；本机每次全量测试仍会有 6 个 skip 且随时可能再污染分支，pre-commit 也永远无法全绿。根因是 niugit 忽略 cwd，只有换掉/显式指定宿主 git 才能消掉。",
       "rejected": "①只留护栏不改环境——停在止损，每次全量测试都丢 6 个用例的真实覆盖且风险仍在；②把 git 测试全部改成 mock——失去对真实 git 行为（merge lane、OpenPGP 签名、rename 检测）的覆盖；③只在 CI 上验证——CI 是 Linux 标准 git 本来就好，解决不了本机开发循环；④给测试加 `cwd=` 之外的 `--git-dir`/`--work-tree` 显式参数——是绕开而不是修复，且会在 git 各子命令上到处散落。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "todo",
+      "status": "in_progress",
       "tags": [
         "octop",
         "tooling",
@@ -581,7 +581,7 @@
         "follow-up"
       ],
       "createdAt": 1796434412548,
-      "updatedAt": 1796434412548
+      "updatedAt": 1796473890343
     }
   ]
 }
