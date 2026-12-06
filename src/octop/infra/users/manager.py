@@ -859,7 +859,8 @@ class UserManager:
         ``agent_manager`` unloads a running harness before the workspace
         is removed. Without it (CLI), only the on-disk store is cleaned.
         Pushed expert copies are part of the account being deleted: their
-        pushed flag is cleared before deletion, matching the CLI path.
+        pushed flag is cleared before deletion, matching the CLI path, and
+        push records received by the user are cleared before the user row.
         """
         row = self._services.user_repo.get_by_username(username)
         if row is None:
@@ -883,6 +884,7 @@ class UserManager:
         async with self._lock:
             self._users.pop(username, None)
         await asyncio.to_thread(self._remove_user_files, row.id, row.username)
+        self._services.expert_push_repo.delete_for_target(row.id)
         self._services.user_repo.delete(row.id)
         self._services.audit_repo.write(actor=ACTOR_ADMIN, action="user.delete", target=username)
 

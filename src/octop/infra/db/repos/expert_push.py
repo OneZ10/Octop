@@ -193,6 +193,15 @@ class ExpertPushRepo:
                 (published_expert_id,),
             )
 
+    def delete_for_target(self, target_user_id: int) -> None:
+        """Remove push records received by a user (account deletion cascade).
+
+        The ``expert_push.target_user_id`` foreign key (migration 027) has no
+        ``ON DELETE CASCADE``, so the rows must go before the user row.
+        """
+        with self._db.transaction() as conn:
+            conn.execute("DELETE FROM expert_push WHERE target_user_id = ?", (target_user_id,))
+
     def add_source(
         self,
         *,

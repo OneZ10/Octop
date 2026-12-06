@@ -495,6 +495,23 @@ async def test_remove_cascades_pushed_copies_with_agent_manager(
     agents.create(agent_id="plain", user_id=user.id, name="Plain")
     agents.create(agent_id="copy", user_id=user.id, name="Copy")
     agents.mark_pushed_by("copy", 1)
+    svc = manager._services
+    svc.published_expert_repo.create(id="PE1", slug="alpha", name="Alpha", created_by="admin")
+    svc.expert_push_repo.create(
+        push_id="P1",
+        published_expert_id="PE1",
+        target_user_id=user.id,
+        agent_id="copy",
+        pushed_by=1,
+    )
+    other = await manager.create(username="b", password="TestPass12", role=Role.USER)
+    svc.expert_push_repo.create(
+        push_id="P2",
+        published_expert_id="PE1",
+        target_user_id=other.id,
+        agent_id="other-agent",
+        pushed_by=1,
+    )
     seen_flags: dict[str, int | None] = {}
 
     class _AgentManager:
@@ -512,6 +529,8 @@ async def test_remove_cascades_pushed_copies_with_agent_manager(
 
     assert manager.get("a") is None
     assert seen_flags == {"plain": None, "copy": None}
+    assert svc.expert_push_repo.list_by_target(user.id) == []
+    assert svc.expert_push_repo.get("P2") is not None
 
 
 async def test_count(manager: UserManager):
