@@ -582,6 +582,22 @@
       "createdAt": 1796434412548,
       "updatedAt": 1796526130116,
       "summary": "已提交推送 a13f2acf（my/feature/custom-integration，本地=远端）。改动：tests/unit/git/_helper.py 的 _git 读取 OCTOP_GIT_BINARY，并修正护栏对 git init --bare 的误判；tests/integration/test_git_api.py 改用共享 helper；Makefile 增加 -include $(REPO_ROOT)/Makefile.local，.gitignore 忽略该文件。本机 Makefile.local（未跟踪）export OCTOP_GIT_BINARY=E:/tools/mingit/mingw64/bin/git.exe、PYTHONUTF8=1、PYTHONIOENCODING=utf-8，并把 TMPDIR/TEMP/TMP 指向 E:/tmp。主仓 .git/config 的 user.name/email 已由 Test 改回 OneZ10。\n\n验证：\n- tests/unit/git：44 passed / 5 skipped，带与不带 OCTOP_GIT_BINARY 结果一致，5 个 skip 均为 POSIX 专属用例。\n- resolve_git_binary 在注入下返回 source=env、版本 2.48.1。\n- 真实 hook（bash .githooks/pre-commit）：EXIT=0，testmon 选中 32 passed / 1 skipped，前端构建通过，跑完工作区干净、无新提交。日志 E:/tmp/hook-e2e-stdgit.log。\n- 全量 make test（未设 UTF-8 变量的 shell）：首轮 23 failed / 6335 passed，23 个失败全部是 GBK 解码类（19 个 UnicodeDecodeError，4 个 vendor_wheels TypeError）；Makefile.local 补充 UTF-8 导出后，经 make 注入复跑同一批 23 个用例，23 passed。日志 E:/tmp/maketest-stdgit.log、E:/tmp/rerun23.log。\n- 未做：补充 UTF-8 导出后没有再跑一次完整全量 make test，全量绿是由「首轮 6335 passed + 23 个复跑通过」拼出来的，不是一次连续的全量运行。\n\n决策记录：.agents/notes/implemented/testing/2026-12-06-test-run-git-pinning.md"
+    },
+    {
+      "id": "card-9f773e2a-a285-40c1-a37c-725f642f331c",
+      "title": "修复 delete_user 对推送副本的非原子删除（级联方案 A）",
+      "summary": "实施中：manager.py 级联 + 测试，123 passed/1 skipped、ruff、mypy --strict 全绿，提交 bash-4b6b63a1574a465c 走完整钩子。",
+      "rationale": "实测 8089 发现 P1 bug：删持有推送副本的用户先删掉普通 agent 才对副本报 403 AGENT_PUSHED_IMMUTABLE，留下半删除状态；用户拍板按方案 A 级联（与 CLI 路径一致）。",
+      "rejected": "预检拒绝方案会死锁（无管理端删除推送副本通道）。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "in_progress",
+      "tags": [
+        "octop",
+        "bugfix",
+        "isolation"
+      ],
+      "createdAt": 1796532275954,
+      "updatedAt": 1796532275954
     }
   ]
 }
