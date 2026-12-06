@@ -567,21 +567,21 @@
     },
     {
       "id": "card-625ab067-5cba-4876-bcd2-959abaef8468",
-      "title": "本机 git 切回标准 Git for Windows 2.48.1（根因：宿主 niugit 全量 pytest 下 git init 忽略 cwd）",
-      "description": "现象：本机 PATH 上的 git 是 niubash 自带的 niugit 2.56.0.windows.4.niugit（/c/Users/zhengwenkai/.dsh/dsh-ops/shells/niubash-prepared/.../winuxcmd/usr/bin/git.exe）。在全量 pytest（约 6147 用例）上下文里它执行 `git init` 会忽略 subprocess 传入的 cwd，把 .git 建在进程 cwd（仓库根），造成两件事：\n1) tests/unit/git 下 17 个用例失败（_ensure_repo 报 workspace is not a git repository、rename 检测 0、remote add 失败）；\n2) 更危险的是往真实分支写 8 个 author \"Test <test@example.com>\" 的杂项提交（a.txt/base.txt/new.txt/staged.txt/tracked.txt），曾污染 feature/custom-integration，已用 update-ref 恢复。\n已做的止损（commit dd8886b0）：tests/unit/git/_helper.py 共享 _git()，init 后校验 <cwd>/.git，不存在就 pytest.skip 并说明拒绝污染检出。三文件改用共享 helper。结果 pytest tests/unit/git → 43 passed, 6 skipped。\n本卡要做的根治：把本机 PATH/配置里的 git 指向标准 Git for Windows 2.48.1（/e/tools/mingit/mingw64/bin/git.exe），或至少在 Octop 的 git 测试与 pre-commit 环境里显式使用它；然后复验 `pytest tests/unit/git -p no:testmon` 应回到 44 passed / 5 skipped（0 个护栏 skip），并跑一次全量 `--testmon` 确认不再产生杂项提交。\n验收：①`git --version` 指向 2.48.1.windows.1；②tests/unit/git 无护栏 skip；③`git log --oneline` 中无 author Test 的新提交；④完整 pre-commit（format-all→lint→typecheck→test-affected）不再因 tests/unit/git 失败。",
-      "rationale": "护栏只做到「不污染」，没有修好宿主 git；本机每次全量测试仍会有 6 个 skip 且随时可能再污染分支，pre-commit 也永远无法全绿。根因是 niugit 忽略 cwd，只有换掉/显式指定宿主 git 才能消掉。",
-      "rejected": "①只留护栏不改环境——停在止损，每次全量测试都丢 6 个用例的真实覆盖且风险仍在；②把 git 测试全部改成 mock——失去对真实 git 行为（merge lane、OpenPGP 签名、rename 检测）的覆盖；③只在 CI 上验证——CI 是 Linux 标准 git 本来就好，解决不了本机开发循环；④给测试加 `cwd=` 之外的 `--git-dir`/`--work-tree` 显式参数——是绕开而不是修复，且会在 git 各子命令上到处散落。",
+      "title": "测试子进程的 git 钉到标准 Git for Windows 2.48.1（折中方案，不动日常 shell PATH）",
+      "description": "背景：本机 PATH 上的 git 是 niubash 自带的 niugit 2.56.0.windows.4.niugit。在一次全量 pytest --testmon 的 hook e2e 中，tests/unit/git 的 git init 没有落在 tmp_path，而是落到仓库根：产生 8 个 author \"Test <test@example.com>\" 的杂项提交，并把 user.name/email 写进两仓共用的 Octop/.git/config，导致此后所有提交身份变成 Test。该故障只在全量场景出现过一次，隔离运行与干净 clone 全量重跑均未复现，因此属于无法稳定复现的宿主异常。\n\n用户确认的处理方式（m08687「先确认折中方案」）：不切换全局 PATH，只让测试运行期间派生的 git 使用标准版。\n\n已落地（commit a13f2acf，已推送 my/feature/custom-integration）：\n1) tests/unit/git/_helper.py 的共享 _git 读取 OCTOP_GIT_BINARY（与生产 resolve_git_binary 同一开关）；同时修正护栏对 `git init --bare` 的误判（裸仓库本就没有 <dir>/.git，原护栏会把 test_push_sets_upstream_then_reuses_it 静默跳过）。\n2) tests/integration/test_git_api.py 弃用本地无护栏的 _git，改用共享 helper。\n3) Makefile 增加 `-include $(REPO_ROOT)/Makefile.local`；该文件已 gitignore，仅存在于本机，export OCTOP_GIT_BINARY=E:/tools/mingit/mingw64/bin/git.exe，并把 TMPDIR/TEMP/TMP 指向 E:/tmp。\n4) 主仓 .git/config 的 user.name/email 已改回 OneZ10。\n\n验证：tests/unit/git 44 passed / 5 skipped（带与不带 OCTOP_GIT_BINARY 结果一致，5 个 skip 均为 POSIX 专属用例）；resolve_git_binary 在注入下返回 source=env、版本 2.48.1；真实 hook e2e（bash .githooks/pre-commit，EXIT=0，testmon 选中 32 passed / 1 skipped，前端构建通过），跑完工作区干净、无新提交。",
+      "rationale": "护栏（dd8886b0）只做到「不污染」，没有把这一类故障从测试路径上移除，而且护栏对 bare init 有误判，会静默丢用例。把测试派生的 git 固定到标准发行版，可以同时消掉杂项提交、提交身份被改写、假阳性跳过三个问题，又不改变用户日常使用的 shell 环境。把 UTF-8 环境一并放进 Makefile.local，是因为「本机跑测试必须设 PYTHONUTF8=1」原先只靠人记住，而 hook 恰恰会在未设置的 shell 中触发。",
+      "rejected": "①全局把 PATH 切到 Git for Windows——影响面超出问题域（问题只在测试运行时出现），且日常 shell、IDE、hook 会混用两套 MSYS 环境，用户明确不希望改动日常环境；②给每个 git 调用加 --git-dir/--work-tree——属于绕开而非修复，且要散落到所有子命令；③只保留护栏——会长期跳过受影响用例，身份被改写的风险也仍然存在；④原验收第①条「git --version 指向 2.48.1」——与折中方案矛盾，日常 shell 仍保持 niugit，该条作废。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "in_progress",
+      "status": "done",
       "tags": [
         "octop",
         "tooling",
         "testing",
-        "git",
-        "follow-up"
+        "git"
       ],
       "createdAt": 1796434412548,
-      "updatedAt": 1796473890343
+      "updatedAt": 1796526130116,
+      "summary": "已提交推送 a13f2acf（my/feature/custom-integration，本地=远端）。改动：tests/unit/git/_helper.py 的 _git 读取 OCTOP_GIT_BINARY，并修正护栏对 git init --bare 的误判；tests/integration/test_git_api.py 改用共享 helper；Makefile 增加 -include $(REPO_ROOT)/Makefile.local，.gitignore 忽略该文件。本机 Makefile.local（未跟踪）export OCTOP_GIT_BINARY=E:/tools/mingit/mingw64/bin/git.exe、PYTHONUTF8=1、PYTHONIOENCODING=utf-8，并把 TMPDIR/TEMP/TMP 指向 E:/tmp。主仓 .git/config 的 user.name/email 已由 Test 改回 OneZ10。\n\n验证：\n- tests/unit/git：44 passed / 5 skipped，带与不带 OCTOP_GIT_BINARY 结果一致，5 个 skip 均为 POSIX 专属用例。\n- resolve_git_binary 在注入下返回 source=env、版本 2.48.1。\n- 真实 hook（bash .githooks/pre-commit）：EXIT=0，testmon 选中 32 passed / 1 skipped，前端构建通过，跑完工作区干净、无新提交。日志 E:/tmp/hook-e2e-stdgit.log。\n- 全量 make test（未设 UTF-8 变量的 shell）：首轮 23 failed / 6335 passed，23 个失败全部是 GBK 解码类（19 个 UnicodeDecodeError，4 个 vendor_wheels TypeError）；Makefile.local 补充 UTF-8 导出后，经 make 注入复跑同一批 23 个用例，23 passed。日志 E:/tmp/maketest-stdgit.log、E:/tmp/rerun23.log。\n- 未做：补充 UTF-8 导出后没有再跑一次完整全量 make test，全量绿是由「首轮 6335 passed + 23 个复跑通过」拼出来的，不是一次连续的全量运行。\n\n决策记录：.agents/notes/implemented/testing/2026-12-06-test-run-git-pinning.md"
     }
   ]
 }
