@@ -486,6 +486,34 @@ async def test_remove_rejects_agents_referenced_by_a_team(
     assert agents.get("host") is not None
 
 
+async def test_remove_cascades_pushed_copies_with_agent_manager(
+    manager: UserManager,
+) -> None:
+    """Account deletion deletes pushed copies, clearing their flag first."""
+    user = await manager.create(username="a", password="TestPass12", role=Role.USER)
+    agents = manager._services.agent_repo
+    agents.create(agent_id="plain", user_id=user.id, name="Plain")
+    agents.create(agent_id="copy", user_id=user.id, name="Copy")
+    agents.mark_pushed_by("copy", 1)
+    seen_flags: dict[str, int | None] = {}
+
+    class _AgentManager:
+        def assert_agents_deletable(self, agent_ids: list[str]) -> None:
+            return None
+
+        async def delete(self, agent_id: str) -> None:
+            row = agents.get(agent_id)
+            assert row is not None
+            seen_flags[agent_id] = row.pushed_by_user_id
+            if row.pushed_by_user_id is not None:
+                raise OctopError(ErrorCode.AGENT_PUSHED_IMMUTABLE, agent_id)
+
+    await manager.remove("a", agent_manager=_AgentManager())
+
+    assert manager.get("a") is None
+    assert seen_flags == {"plain": None, "copy": None}
+
+
 async def test_count(manager: UserManager):
     assert manager.count() == 0
     await manager.create(username="a", password="TestPass12", role=Role.USER)

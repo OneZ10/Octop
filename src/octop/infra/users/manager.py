@@ -858,6 +858,8 @@ class UserManager:
         checkpoints first; the thread rows then follow the user delete.
         ``agent_manager`` unloads a running harness before the workspace
         is removed. Without it (CLI), only the on-disk store is cleaned.
+        Pushed expert copies are part of the account being deleted: their
+        pushed flag is cleared before deletion, matching the CLI path.
         """
         row = self._services.user_repo.get_by_username(username)
         if row is None:
@@ -870,6 +872,9 @@ class UserManager:
         await self._delete_foreign_checkpoints(row.id, owned_ids, agent_manager)
         if agent_manager is not None:
             for agent in owned:
+                if agent.pushed_by_user_id is not None:
+                    # Admin account deletion cascades pushed copies, matching the CLI path.
+                    self._services.agent_repo.mark_pushed_by(agent.agent_id, None)
                 await agent_manager.delete(agent.agent_id)
         else:
             await asyncio.to_thread(self._purge_owned_stores, owned)
