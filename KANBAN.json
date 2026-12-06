@@ -586,18 +586,18 @@
     {
       "id": "card-9f773e2a-a285-40c1-a37c-725f642f331c",
       "title": "修复 delete_user 对推送副本的非原子删除（级联方案 A）",
-      "summary": "实施中：manager.py 级联 + 测试，123 passed/1 skipped、ruff、mypy --strict 全绿，提交 bash-4b6b63a1574a465c 走完整钩子。",
-      "rationale": "实测 8089 发现 P1 bug：删持有推送副本的用户先删掉普通 agent 才对副本报 403 AGENT_PUSHED_IMMUTABLE，留下半删除状态；用户拍板按方案 A 级联（与 CLI 路径一致）。",
-      "rejected": "预检拒绝方案会死锁（无管理端删除推送副本通道）。",
+      "summary": "两层修复均已推送：① cb063ebf agent 层级联（UserManager.remove 对 pushed_by_user_id 非 None 的 agent 先 mark_pushed_by(None) 再 delete，与 CLI 路径一致）；② 33507ee9 expert_push FK 层（repos/expert_push.py 新增 delete_for_target()，remove 在 user_repo.delete 前清掉目标用户的推送记录行，绕过 027 迁移缺失的 ON DELETE CASCADE）。e2e 复测：DELETE /api/users/2 → 204、bob 登录 401、users 仅剩 admin、expert_push 无 bob 行。note 补 Follow-up 节。",
+      "rationale": "delete_user 对持有推送副本的用户非原子：agent 循环抛 AGENT_PUSHED_IMMUTABLE 留半删除态；修复后又暴露 expert_push.target_user_id FK 无级联锁住用户行（500）。级联是唯一不死锁的方案（unpublish 不删已装副本、archive 仅 owner，预检拒绝会让用户永远删不掉）。",
+      "rejected": "预检拒绝（加进 assert_agents_deletable）——持有推送副本的用户将永远无法删除，死锁；新建 028 迁移加 FK 级联——027 已 ship，折叠违规且 SQLite/PG 重建面大，应用层级联最小。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "in_progress",
+      "status": "done",
       "tags": [
         "octop",
         "bugfix",
         "isolation"
       ],
       "createdAt": 1796532275954,
-      "updatedAt": 1796532275954
+      "updatedAt": 1796540804705
     }
   ]
 }
