@@ -618,7 +618,7 @@
       "rationale": "推送是管理员分发专家模板的唯一入口，静默失败让功能看起来完全不可用（用户第一反应是「没生效」）。而且失败不可重试，一旦某用户首次安装撞名，该模板就再也推不到他——这是长期数据陷阱，必须在把功能交给客户前修掉。",
       "rejected": "前端自行过滤发起者（前端拿不到模板归属人的可比对身份，且 CLI/脚本也调同一 API，必须后端统一）；把发起者计入 failed 再在 UI 解释（会让每次全量推送都带必然失败，污染 failed 语义）；给 stale 行加 retrying 状态而非删除（多一个状态就要迁移+查询过滤+UI 分支，删除重建等价且更省）。",
       "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
-      "status": "in_progress",
+      "status": "done",
       "tags": [
         "octop",
         "experts",
@@ -626,7 +626,8 @@
         "bug-fix"
       ],
       "createdAt": 1796796138239,
-      "updatedAt": 1796796138239
+      "updatedAt": 1796801829188,
+      "summary": "提交 67b314c6 fix(experts): make push results visible and retryable，已推送 my/feature/custom-integration，部署仓 E:\\桌面\\监理源文件\\Octop 已 FF 到该提交并重建前端产物、重启 8088 生产验证。\n后端 src/octop/infra/agents/experts/push.py 新增 PushResolution + resolve_push_audience()（resolve_push_targets 保留为 thin wrapper），audience=all 通过 exclude_user_ids 排除发起者，失败/失效行（_STALE_PUSH_STATUSES）不再阻塞重推（_push_one 先 delete 再重建），all/role 分支改用 user_repo.list(include_disabled=True) 以正确统计停用账号。ExpertPushRepo 新增 delete()。\n前端 PushExpertDrawer 无条件 loadPushes、failed>0 时 warning、changed==0 时按 excluded 明细给出原因、Alert 内逐条渲染 outcomes 与 skipped 说明、历史行显示 row.error；新增 12 个 zh/en 文案键；类型加 ExpertPushExcluded。\n实测坐标：uv run pytest tests/unit/agents/test_expert_push.py -q → 9 passed；dashboard vitest PushExpertDrawer.test.tsx → 4 passed；make all → 6362 passed / 255 skipped（另有一次 test-affected 单例 test_memory_storage_api.py::test_backup_deletion_excludes_maintenance_and_restore 在 testmon 并发下偶发失败，单独复跑 1 passed，与本改动无关）。\n生产 e2e（重启后新代码）：POST /api/experts/published/01M7T3TH8BVEGSE8DW9GRHVG8K/push {audience:all} → created:2, excluded.self:1（过去必然多一条 admin 失败）；小通模板 audience=all → counts 全 0 且 excluded.already_pushed 列出 13800138000/13800138002、self:1；playwright 页面实测抽屉显示「已跳过：你自己（模板归属人，无需接收副本）」「已跳过（已持有该模板）：13800138000, 13800138002」「admin：失败（agent name '小通 · 通用助手' already in use）」与 toast「推送完成但 1 个用户失败」，历史失败行显示「失败原因：…」。截图 E:/tmp/e2e-fix-drawer.png、E:/tmp/e2e-fix-outcome.png。\nnote: .agents/notes/implemented/bug-fix/2026-12-09-expert-push-visibility-and-retry.md"
     }
   ]
 }
