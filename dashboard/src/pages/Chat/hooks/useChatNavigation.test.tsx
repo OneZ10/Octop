@@ -2,6 +2,7 @@ import { renderHook, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
+import { HISTORY_RAIL_STATE } from "../../../layouts/sidebarHistoryNav";
 import { useChatNavigation } from "./useChatNavigation";
 import type { Session } from "./useSessions";
 
@@ -191,6 +192,79 @@ describe("useChatNavigation stale thread", () => {
 
     await waitFor(() => {
       expect(navigateMock).toHaveBeenCalledWith("/chat/agent-a/thr_ok", {
+        replace: true,
+      });
+    });
+  });
+});
+
+describe("useChatNavigation history rail", () => {
+  beforeEach(() => {
+    navigateMock.mockReset();
+    rebindMock.mockReset().mockResolvedValue({});
+  });
+
+  afterEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("keeps the 历史对话 menu when the bare /chat restores the last expert", async () => {
+    const prefillInputRef = { current: "" };
+
+    renderHook(
+      () =>
+        useChatNavigation({
+          routeAgentId: undefined,
+          threadId: undefined,
+          resolvedAgentId: "CNEDHE",
+          activeThreadId: null,
+          sessions: [],
+          sessionsLoading: false,
+          prefillInputRef,
+          loadHistory: vi.fn().mockResolvedValue(undefined),
+          clearMessages: vi.fn(),
+          ensureThreadInList: vi.fn().mockResolvedValue("found"),
+          fetchSessions: vi.fn().mockResolvedValue([]),
+          refreshAgents: vi.fn().mockResolvedValue(undefined),
+          historyRail: false,
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/chat/CNEDHE", {
+        replace: true,
+        state: HISTORY_RAIL_STATE,
+      });
+    });
+  });
+
+  it("keeps the rewrite state-free when the expert menu opened the chat", async () => {
+    const prefillInputRef = { current: "" };
+    const sessions = [session("thr_latest")];
+
+    renderHook(
+      () =>
+        useChatNavigation({
+          routeAgentId: "CNEDHE",
+          threadId: undefined,
+          resolvedAgentId: "CNEDHE",
+          activeThreadId: null,
+          sessions,
+          sessionsLoading: false,
+          prefillInputRef,
+          loadHistory: vi.fn().mockResolvedValue(undefined),
+          clearMessages: vi.fn(),
+          ensureThreadInList: vi.fn().mockResolvedValue("found"),
+          fetchSessions: vi.fn().mockResolvedValue(sessions),
+          refreshAgents: vi.fn().mockResolvedValue(undefined),
+          historyRail: false,
+        }),
+      { wrapper },
+    );
+
+    await waitFor(() => {
+      expect(navigateMock).toHaveBeenCalledWith("/chat/CNEDHE/thr_latest", {
         replace: true,
       });
     });

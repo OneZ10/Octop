@@ -11,6 +11,21 @@ import {
   type ThreadProbeResult,
 } from "./useSessions";
 import { EMPTY_CHAT_SESSION_KEY } from "../constants";
+import { HISTORY_RAIL_STATE } from "../../../layouts/sidebarHistoryNav";
+
+/**
+ * Options for a replace-navigation inside the chat route.
+ *
+ * keepHistory re-applies the 历史对话 entry flag: the sidebar reads that flag
+ * from the location state, so a URL rewrite that dropped it would light the
+ * scoped menu of whichever expert happens to be active instead of keeping
+ * 历史对话 selected.
+ */
+function railReplaceOptions(keepHistory: boolean) {
+  return keepHistory
+    ? { replace: true, state: HISTORY_RAIL_STATE }
+    : { replace: true };
+}
 
 interface UseChatNavigationParams {
   routeAgentId: string | undefined;
@@ -25,6 +40,8 @@ interface UseChatNavigationParams {
   ensureThreadInList: (threadId: string) => Promise<ThreadProbeResult>;
   fetchSessions: (activeId?: string) => Promise<Session[]>;
   refreshAgents: (opts?: { silent?: boolean }) => Promise<void>;
+  /** True when the chat route was entered from the 历史对话 rail. */
+  historyRail?: boolean;
 }
 
 export function useChatNavigation({
@@ -40,6 +57,7 @@ export function useChatNavigation({
   ensureThreadInList,
   fetchSessions,
   refreshAgents,
+  historyRail = false,
 }: UseChatNavigationParams) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -128,11 +146,11 @@ export function useChatNavigation({
       threadId === prev.threadId
     ) {
       initialNavDone.current = null;
-      navigate(`/chat/${routeAgentId}`, { replace: true });
+      navigate(`/chat/${routeAgentId}`, railReplaceOptions(historyRail));
       clearMessages();
     }
     chatUrlStateRef.current = { agentId: routeAgentId, threadId };
-  }, [routeAgentId, threadId, navigate, clearMessages]);
+  }, [routeAgentId, threadId, navigate, clearMessages, historyRail]);
 
   useEffect(() => {
     if (sessionsLoading || prefillInputRef.current) return;
@@ -152,14 +170,21 @@ export function useChatNavigation({
       preferEmptyChatRef.current = false;
       return;
     }
+    // A bare /chat (no agent in the URL) is the 历史对话 menu: the rewrite
+    // below only restores the last used expert, so it must keep that menu
+    // selected instead of claiming the expert's own scoped menu.
+    const fromHistoryMenu = !routeAgentId || historyRail;
     if (sessions.length > 0) {
       const preferred = pickPreferredSession(sessions);
       if (preferred) {
         void octopThreadsApi.rebind(agent, preferred.id).catch(() => {});
-        navigate(`/chat/${agent}/${preferred.id}`, { replace: true });
+        navigate(
+          `/chat/${agent}/${preferred.id}`,
+          railReplaceOptions(fromHistoryMenu),
+        );
       }
     } else if (!routeAgentId) {
-      navigate(`/chat/${agent}`, { replace: true });
+      navigate(`/chat/${agent}`, railReplaceOptions(fromHistoryMenu));
     }
   }, [
     sessions,
@@ -169,6 +194,7 @@ export function useChatNavigation({
     routeAgentId,
     navigate,
     prefillInputRef,
+    historyRail,
   ]);
 
   const ensureThreadAttemptRef = useRef<string | null>(null);
@@ -206,9 +232,12 @@ export function useChatNavigation({
         void octopThreadsApi
           .rebind(resolvedAgentId, preferred.id)
           .catch(() => {});
-        navigate(`/chat/${resolvedAgentId}/${preferred.id}`, { replace: true });
+        navigate(
+          `/chat/${resolvedAgentId}/${preferred.id}`,
+          railReplaceOptions(historyRail),
+        );
       } else {
-        navigate(`/chat/${resolvedAgentId}`, { replace: true });
+        navigate(`/chat/${resolvedAgentId}`, railReplaceOptions(historyRail));
       }
     });
   }, [
@@ -218,6 +247,7 @@ export function useChatNavigation({
     sessionsLoading,
     navigate,
     ensureThreadInList,
+    historyRail,
   ]);
 
   const resetNavForAgentSwitch = () => {

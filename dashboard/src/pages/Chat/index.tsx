@@ -207,7 +207,12 @@ function ChatPageInner() {
   // on subsequent visits or page refreshes.
   useEffect(() => {
     if (prefillInputRef.current) {
-      navigate(location.pathname, { replace: true, state: {} });
+      // Keep the 历史对话 flag: dropping every state field here would flip the
+      // sidebar to the active expert's own scoped menu.
+      navigate(location.pathname, {
+        replace: true,
+        state: historyRail ? HISTORY_RAIL_STATE : {},
+      });
     }
     // Only run once on mount
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -744,6 +749,7 @@ function ChatPageInner() {
     ensureThreadInList,
     fetchSessions,
     refreshAgents,
+    historyRail,
   });
 
   // Full projection — used by surfaces that render an *existing* agent chip
@@ -1345,14 +1351,16 @@ function ChatPageInner() {
       created: { thread_id: string; copied_messages: number },
     ) => {
       await ensureThreadInList(created.thread_id);
-      navigate(`/chat/${agent}/${created.thread_id}`);
+      navigate(`/chat/${agent}/${created.thread_id}`, {
+        state: historyRail ? HISTORY_RAIL_STATE : null,
+      });
       antMessage.success(
         created.copied_messages > 0
           ? t("chat.forkSuccess")
           : t("chat.forkSuccessEmpty"),
       );
     },
-    [ensureThreadInList, navigate, t],
+    [ensureThreadInList, navigate, t, historyRail],
   );
 
   const handleForkAssistantMessage = useCallback(

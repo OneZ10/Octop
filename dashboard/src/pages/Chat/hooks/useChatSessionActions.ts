@@ -51,8 +51,14 @@ export function useChatSessionActions({
     setHasBrowserTool(false);
     const agent = resolvedAgentId;
     if (!agent) return;
-    navigate(`/chat/${agent}`);
-  }, [navigate, resolvedAgentId, setSelectedModel, setHasBrowserTool]);
+    navigate(`/chat/${agent}`, { state: navState });
+  }, [
+    navigate,
+    navState,
+    resolvedAgentId,
+    setSelectedModel,
+    setHasBrowserTool,
+  ]);
 
   /**
    * New chat with an arbitrary expert. Unlike {@link navigateToAgent} this stays
@@ -157,9 +163,12 @@ export function useChatSessionActions({
         const remaining = sessions.filter((s) => s.id !== id);
         const preferred = pickPreferredSession(remaining);
         if (preferred) {
-          navigate(`/chat/${agent}/${preferred.id}`, { replace: true });
+          navigate(`/chat/${agent}/${preferred.id}`, {
+            replace: true,
+            state: navState,
+          });
         } else {
-          navigate(`/chat/${agent}`, { replace: true });
+          navigate(`/chat/${agent}`, { replace: true, state: navState });
           clearMessages();
         }
       }
@@ -170,6 +179,7 @@ export function useChatSessionActions({
       sessions,
       deleteSession,
       navigate,
+      navState,
       clearMessages,
       resolvedAgentId,
     ],
