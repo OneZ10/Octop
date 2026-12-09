@@ -148,6 +148,48 @@ export default function PushExpertDrawer({
     return false;
   }, [audience, groupId, role, userIds.length]);
 
+  /** Explain a batch that touched nobody, instead of a bare "nothing changed". */
+  const describeEmptyResult = useCallback(
+    (pushed: ExpertPushResult): string => {
+      const { already_pushed: already, self, disabled } = pushed.excluded;
+      if (already.length > 0) {
+        return t("experts.published.pushAllAlreadyPushed", {
+          names: already.map((row) => row.username).join(", "),
+        });
+      }
+      if (self > 0) return t("experts.published.pushOnlySelf");
+      if (disabled > 0) return t("experts.published.pushAllDisabled");
+      return t("experts.published.pushNothingChanged");
+    },
+    [t],
+  );
+
+  /** Recipients the batch left out, rendered under the result summary. */
+  const excludedLines = useMemo(() => {
+    if (!result) return [] as string[];
+    const lines: string[] = [];
+    if (result.excluded.self > 0) {
+      lines.push(t("experts.published.pushExcludedSelf"));
+    }
+    if (result.excluded.already_pushed.length > 0) {
+      lines.push(
+        t("experts.published.pushExcludedAlready", {
+          names: result.excluded.already_pushed
+            .map((row) => row.username)
+            .join(", "),
+        }),
+      );
+    }
+    if (result.excluded.disabled > 0) {
+      lines.push(
+        t("experts.published.pushExcludedDisabled", {
+          count: result.excluded.disabled,
+        }),
+      );
+    }
+    return lines;
+  }, [result, t]);
+
   const handlePush = useCallback(async () => {
     if (!expert) return;
     setSubmitting(true);
@@ -161,18 +203,28 @@ export default function PushExpertDrawer({
       });
       setResult(pushed);
       const changed = pushed.counts.created + pushed.counts.updated;
-      if (changed > 0) {
+      // The list can change even when nothing was created (a failed install
+      // still records a row), so always re-read it before reporting.
+      await loadPushes();
+      if (pushed.counts.failed > 0) {
+        message.warning(
+          t("experts.published.pushPartial", {
+            created: pushed.counts.created,
+            updated: pushed.counts.updated,
+            failed: pushed.counts.failed,
+          }),
+        );
+      } else if (changed > 0) {
         message.success(
           t("experts.published.pushSuccess", {
             created: pushed.counts.created,
             updated: pushed.counts.updated,
           }),
         );
-        onPushed();
-        await loadPushes();
       } else {
-        message.info(t("experts.published.pushNothingChanged"));
+        message.info(describeEmptyResult(pushed));
       }
+      if (changed > 0) onPushed();
     } catch (error) {
       message.error(apiErrorMessage(error, t("experts.published.pushFailed")));
     } finally {
@@ -180,6 +232,7 @@ export default function PushExpertDrawer({
     }
   }, [
     audience,
+    describeEmptyResult,
     expert,
     groupId,
     loadPushes,
@@ -310,6 +363,7 @@ export default function PushExpertDrawer({
                       alignItems: "center",
                       gap: 8,
                       justifyContent: "space-between",
+                      flexWrap: "wrap",
                     }}
                   >
                     <span>{row.target_username}</span>
@@ -325,6 +379,16 @@ export default function PushExpertDrawer({
                         }
                       />
                     )}
+                    {row.error ? (
+                      <div
+                        className={styles.marketMeta}
+                        style={{ width: "100%" }}
+                      >
+                        {t("experts.published.pushRowError", {
+                          error: row.error,
+                        })}
+                      </div>
+                    ) : null}
                   </div>
                 );
               })}
@@ -335,15 +399,40 @@ export default function PushExpertDrawer({
         {result && (
           <Alert
             style={{ marginTop: 16 }}
-            type="info"
+            type={result.counts.failed > 0 ? "warning" : "info"}
             showIcon
             message={t("experts.published.pushResultTitle")}
-            description={t("experts.published.pushResultDetail", {
-              created: result.counts.created,
-              updated: result.counts.updated,
-              skipped: result.counts.skipped,
-              failed: result.counts.failed,
-            })}
+            description={
+              <div>
+                <div>
+                  {t("experts.published.pushResultDetail", {
+                    created: result.counts.created,
+                    updated: result.counts.updated,
+                    skipped: result.counts.skipped,
+                    failed: result.counts.failed,
+                  })}
+                </div>
+                {result.outcomes.length > 0 && (
+                  <ul style={{ margin: "8px 0 0", paddingInlineStart: 18 }}>
+                    {result.outcomes.map((row) => (
+                      <li key={`${row.user_id}-${row.action}`}>
+                        {t(`experts.published.pushOutcome_${row.action}`, {
+                          name: row.username,
+                          detail: row.detail ? `（${row.detail}）` : "",
+                        })}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {excludedLines.length > 0 && (
+                  <ul style={{ margin: "8px 0 0", paddingInlineStart: 18 }}>
+                    {excludedLines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            }
           />
         )}
       </Spin>

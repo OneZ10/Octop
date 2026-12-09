@@ -103,11 +103,19 @@ export interface ExpertPushOutcome {
   detail: string;
 }
 
+/** Candidates a push batch left out, so an empty result can be explained. */
+export interface ExpertPushExcluded {
+  self: number;
+  already_pushed: { user_id: number; username: string }[];
+  disabled: number;
+}
+
 export interface ExpertPushResult {
   published_expert_id: string;
   audience: ExpertPushAudience;
   counts: { created: number; updated: number; skipped: number; failed: number };
   outcomes: ExpertPushOutcome[];
+  excluded: ExpertPushExcluded;
 }
 
 export type ExpertPushStatus =

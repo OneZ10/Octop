@@ -7,7 +7,8 @@ import json
 import shutil
 import tempfile
 import time
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Literal
 
@@ -35,6 +36,10 @@ from octop.infra.users.identity import User
 from octop.infra.utils.ulid import new_ulid
 
 PushAudience = Literal["user", "role", "group", "all"]
+
+#: Rows in these states describe a copy that does not exist (failed install, or
+#: the agent was deleted later); they must not block a retry.
+_STALE_PUSH_STATUSES = ("failed", "source_removed")
 
 KIND_KB = "kb"
 KIND_MCP = "mcp"
@@ -70,7 +75,20 @@ class PushOutcome:
         }
 
 
-def resolve_push_targets(
+@dataclass(frozen=True)
+class PushResolution:
+    """Recipients of one push batch plus the candidates it left out."""
+
+    targets: list[PushTarget]
+    #: Candidates dropped because the actor excluded itself (audience="all").
+    self_excluded: int = 0
+    #: Candidates dropped because they already hold a copy of this template.
+    already_pushed: list[PushTarget] = field(default_factory=list)
+    #: Candidates dropped because their account is disabled.
+    disabled: int = 0
+
+
+def resolve_push_audience(
     services: Any,
     *,
     audience: PushAudience,
@@ -79,8 +97,14 @@ def resolve_push_targets(
     group_id: str | None = None,
     include_already_pushed: bool = False,
     published_expert_id: str | None = None,
-) -> list[PushTarget]:
-    """Resolve the recipient set for one push batch (admin-driven)."""
+    exclude_user_ids: Iterable[int] = (),
+) -> PushResolution:
+    """Resolve who a push batch touches, and report why others were left out.
+
+    ``exclude_user_ids`` only prunes implicit recipient sets: ``audience="all"``
+    passes the acting admin, whose own copy would always collide with the source
+    agent name. An explicit ``user_ids`` selection is honoured as given.
+    """
     user_repo = services.user_repo
     if audience == "user":
         if not user_ids:
@@ -94,7 +118,7 @@ def resolve_push_targets(
             raise OctopError(
                 ErrorCode.EXPERT_PUSH_TARGET_INVALID, "role is required for audience=role"
             )
-        candidates = [row for row in user_repo.list() if str(row.role) == role]
+        candidates = [row for row in user_repo.list(include_disabled=True) if str(row.role) == role]
     elif audience == "group":
         if not group_id:
             raise OctopError(
@@ -103,23 +127,71 @@ def resolve_push_targets(
         member_ids = services.user_group_member_repo.user_ids_for_group(group_id)
         candidates = [row for row in (user_repo.get(uid) for uid in member_ids) if row is not None]
     else:
-        candidates = list(user_repo.list())
+        # Disabled accounts are listed too, so the caller can say how many were
+        # skipped instead of silently shrinking the target set.
+        candidates = list(user_repo.list(include_disabled=True))
+    excluded = set(exclude_user_ids)
     targets: list[PushTarget] = []
+    skipped_already: list[PushTarget] = []
+    self_excluded = 0
+    disabled = 0
     seen: set[int] = set()
     already: set[int] = set()
     if published_expert_id and not include_already_pushed:
+        # A failed install (or a copy whose agent was deleted) left a row behind
+        # without a usable copy, so it must stay eligible for another attempt.
         already = {
             row.target_user_id
             for row in services.expert_push_repo.list_by_published(published_expert_id)
+            if row.status not in _STALE_PUSH_STATUSES
         }
     for row in candidates:
-        if not row or row.disabled:
+        if not row:
             continue
-        if row.id in seen or row.id in already:
+        if row.disabled:
+            disabled += 1
+            continue
+        if row.id in seen:
             continue
         seen.add(row.id)
-        targets.append(PushTarget(user_id=row.id, username=row.username))
-    return targets
+        if audience == "all" and row.id in excluded:
+            self_excluded += 1
+            continue
+        target = PushTarget(user_id=row.id, username=row.username)
+        if row.id in already:
+            skipped_already.append(target)
+            continue
+        targets.append(target)
+    return PushResolution(
+        targets=targets,
+        self_excluded=self_excluded,
+        already_pushed=skipped_already,
+        disabled=disabled,
+    )
+
+
+def resolve_push_targets(
+    services: Any,
+    *,
+    audience: PushAudience,
+    user_ids: list[int] | None = None,
+    role: str | None = None,
+    group_id: str | None = None,
+    include_already_pushed: bool = False,
+    published_expert_id: str | None = None,
+    exclude_user_ids: Iterable[int] = (),
+) -> list[PushTarget]:
+    """Recipient list for one push batch (thin wrapper over the resolution)."""
+    return resolve_push_audience(
+        services,
+        audience=audience,
+        user_ids=user_ids,
+        role=role,
+        group_id=group_id,
+        include_already_pushed=include_already_pushed,
+        published_expert_id=published_expert_id,
+        exclude_user_ids=exclude_user_ids,
+    ).targets
 
 
 def record_template_sources(
@@ -218,7 +290,7 @@ async def push_published_expert(
     """
     require_published_expert(services, published_expert_id)
     record_template_sources(services, published_expert_id=published_expert_id)
-    targets = resolve_push_targets(
+    resolution = resolve_push_audience(
         services,
         audience=audience,
         user_ids=user_ids,
@@ -226,9 +298,12 @@ async def push_published_expert(
         group_id=group_id,
         include_already_pushed=include_already_pushed,
         published_expert_id=published_expert_id,
+        # The template belongs to the actor, so pushing to everyone would only
+        # collide with their own agent name; leave them out and say so.
+        exclude_user_ids=(actor.id,),
     )
     outcomes: list[PushOutcome] = []
-    for target in targets:
+    for target in resolution.targets:
         try:
             outcome = await _push_one(
                 services=services,
@@ -251,11 +326,21 @@ async def push_published_expert(
     counts = {"created": 0, "updated": 0, "skipped": 0, "failed": 0}
     for outcome in outcomes:
         counts[outcome.action] = counts.get(outcome.action, 0) + 1
+    # Recipients the batch never touched are reported separately from the
+    # per-recipient outcomes: counts only describes real attempts, while
+    # excluded explains an empty or partial result instead of showing nothing.
     return {
         "published_expert_id": published_expert_id,
         "audience": audience,
         "counts": counts,
         "outcomes": [outcome.as_dict() for outcome in outcomes],
+        "excluded": {
+            "self": resolution.self_excluded,
+            "already_pushed": [
+                {"user_id": t.user_id, "username": t.username} for t in resolution.already_pushed
+            ],
+            "disabled": resolution.disabled,
+        },
     }
 
 
@@ -278,6 +363,12 @@ async def _push_one(
         )
     target_user = _user_from_row(target_row)
     existing = services.expert_push_repo.get_by_pair(published_expert_id, target.user_id)
+    if existing is not None and existing.status in _STALE_PUSH_STATUSES:
+        # The row describes a copy that does not exist (a failed install, or the
+        # agent was deleted afterwards). Drop it so this attempt can create one,
+        # otherwise a single failure would block the recipient forever.
+        services.expert_push_repo.delete(existing.push_id)
+        existing = None
     if existing is None:
         return await _create_copy(
             services=services,

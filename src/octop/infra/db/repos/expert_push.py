@@ -186,6 +186,11 @@ class ExpertPushRepo:
                 params,
             )
 
+    def delete(self, push_id: str) -> None:
+        """Drop one push record (used when its copy never materialised)."""
+        with self._db.transaction() as conn:
+            conn.execute("DELETE FROM expert_push WHERE push_id = ?", (push_id,))
+
     def delete_by_published(self, published_expert_id: str) -> None:
         with self._db.transaction() as conn:
             conn.execute(

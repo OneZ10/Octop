@@ -18,6 +18,7 @@ from octop.infra.agents.experts.push import (
     archive_push,
     list_pushes_for_expert,
     push_published_expert,
+    resolve_push_audience,
     resolve_push_targets,
     set_push_disabled,
 )
@@ -259,3 +260,101 @@ def test_disable_and_archive_update_agent_and_row(services: Any) -> None:
     assert exc.value.code is ErrorCode.FORBIDDEN
     archive_push(services, "p1", user_id=alice)
     assert services.expert_push_repo.get("p1").status == "archived"
+
+
+def test_resolve_push_audience_reports_every_skip_reason(services: Any) -> None:
+    _seed_published(services)
+    root = _seed_user(services, "root", role="admin")
+    alice = _seed_user(services, "alice")
+    _seed_user(services, "bob")
+    sleeping = _seed_user(services, "carol")
+    services.user_repo.set_disabled(sleeping, True)
+    services.expert_push_repo.create(
+        push_id="p1",
+        published_expert_id="exp1",
+        target_user_id=alice,
+        agent_id="a1",
+        pushed_by=root,
+    )
+
+    resolved = resolve_push_audience(
+        services,
+        audience="all",
+        published_expert_id="exp1",
+        exclude_user_ids=(root,),
+    )
+    assert [t.username for t in resolved.targets] == ["bob"]
+    assert resolved.self_excluded == 1
+    assert [t.username for t in resolved.already_pushed] == ["alice"]
+    assert resolved.disabled == 1
+
+    # An explicit user_ids selection is honoured as given, the actor included.
+    explicit = resolve_push_audience(
+        services, audience="user", user_ids=[root], exclude_user_ids=(root,)
+    )
+    assert [t.username for t in explicit.targets] == ["root"]
+    assert explicit.self_excluded == 0
+
+
+@pytest.mark.asyncio
+async def test_failed_push_row_does_not_block_retry(services: Any, tmp_path: Path) -> None:
+    expert_id = _seed_published(services)
+    alice = _seed_user(services, "alice")
+    registry = _FakeRegistry(tmp_path / "agents", services)
+    actor = User(id=1, username="root", role=Role.ADMIN, display_name=None)
+    services.expert_push_repo.create(
+        push_id="p_failed",
+        published_expert_id=expert_id,
+        target_user_id=alice,
+        agent_id="",
+        pushed_by=1,
+        status="failed",
+    )
+
+    result = await push_published_expert(
+        services=services,
+        registry=registry,
+        actor=actor,
+        published_expert_id=expert_id,
+        audience="user",
+        user_ids=[alice],
+    )
+
+    assert result["counts"]["created"] == 1
+    rows = services.expert_push_repo.list_by_published(expert_id)
+    assert len(rows) == 1
+    assert rows[0].status == "installed" and rows[0].push_id != "p_failed"
+
+
+@pytest.mark.asyncio
+async def test_push_to_all_skips_actor_and_explains_empty_rerun(
+    services: Any, tmp_path: Path
+) -> None:
+    expert_id = _seed_published(services)
+    root = _seed_user(services, "root", role="admin")
+    _seed_user(services, "alice")
+    registry = _FakeRegistry(tmp_path / "agents", services)
+    actor = User(id=root, username="root", role=Role.ADMIN, display_name=None)
+
+    first = await push_published_expert(
+        services=services,
+        registry=registry,
+        actor=actor,
+        published_expert_id=expert_id,
+        audience="all",
+    )
+    assert first["counts"]["created"] == 1
+    assert [o["username"] for o in first["outcomes"]] == ["alice"]
+    assert first["excluded"]["self"] == 1
+
+    again = await push_published_expert(
+        services=services,
+        registry=registry,
+        actor=actor,
+        published_expert_id=expert_id,
+        audience="all",
+    )
+    assert again["counts"] == {"created": 0, "updated": 0, "skipped": 0, "failed": 0}
+    assert again["outcomes"] == []
+    assert [u["username"] for u in again["excluded"]["already_pushed"]] == ["alice"]
+    assert again["excluded"]["self"] == 1
