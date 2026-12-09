@@ -628,6 +628,41 @@
       "createdAt": 1796796138239,
       "updatedAt": 1796801829188,
       "summary": "提交 67b314c6 fix(experts): make push results visible and retryable，已推送 my/feature/custom-integration，部署仓 E:\\桌面\\监理源文件\\Octop 已 FF 到该提交并重建前端产物、重启 8088 生产验证。\n后端 src/octop/infra/agents/experts/push.py 新增 PushResolution + resolve_push_audience()（resolve_push_targets 保留为 thin wrapper），audience=all 通过 exclude_user_ids 排除发起者，失败/失效行（_STALE_PUSH_STATUSES）不再阻塞重推（_push_one 先 delete 再重建），all/role 分支改用 user_repo.list(include_disabled=True) 以正确统计停用账号。ExpertPushRepo 新增 delete()。\n前端 PushExpertDrawer 无条件 loadPushes、failed>0 时 warning、changed==0 时按 excluded 明细给出原因、Alert 内逐条渲染 outcomes 与 skipped 说明、历史行显示 row.error；新增 12 个 zh/en 文案键；类型加 ExpertPushExcluded。\n实测坐标：uv run pytest tests/unit/agents/test_expert_push.py -q → 9 passed；dashboard vitest PushExpertDrawer.test.tsx → 4 passed；make all → 6362 passed / 255 skipped（另有一次 test-affected 单例 test_memory_storage_api.py::test_backup_deletion_excludes_maintenance_and_restore 在 testmon 并发下偶发失败，单独复跑 1 passed，与本改动无关）。\n生产 e2e（重启后新代码）：POST /api/experts/published/01M7T3TH8BVEGSE8DW9GRHVG8K/push {audience:all} → created:2, excluded.self:1（过去必然多一条 admin 失败）；小通模板 audience=all → counts 全 0 且 excluded.already_pushed 列出 13800138000/13800138002、self:1；playwright 页面实测抽屉显示「已跳过：你自己（模板归属人，无需接收副本）」「已跳过（已持有该模板）：13800138000, 13800138002」「admin：失败（agent name '小通 · 通用助手' already in use）」与 toast「推送完成但 1 个用户失败」，历史失败行显示「失败原因：…」。截图 E:/tmp/e2e-fix-drawer.png、E:/tmp/e2e-fix-outcome.png。\nnote: .agents/notes/implemented/bug-fix/2026-12-09-expert-push-visibility-and-retry.md"
+    },
+    {
+      "id": "card-bb6afc3d-d1c9-41e5-8082-f435dfee402a",
+      "title": "推送的「智能编写/智能审核」副本绑定左侧常驻菜单",
+      "description": "普通用户左侧有 onemind-write / onemind-review 两个常驻菜单，原本硬编码重定向到 /chat/write 与 /chat/check（发布者 admin 自己的专家）。管理员推送副本后，普通用户点菜单进不到自己的副本。",
+      "rationale": "m11730 要求把推送给普通用户的「智能编写/智能审核」副本绑到左侧常驻菜单。修复前这两个菜单是死链（硬编码跳发布者自己的 write/check），副本只存在于账号下却无入口，推送对这两类专家等于无效。",
+      "rejected": "①一副本一菜单项（动态 nav key）：sidebarNavLayout 用 catalogKeys 过滤已保存布局，动态 key 会被丢弃或串位；②前端二次请求 /api/experts/published 自行 join：不如把 expert_source 直接挂在 agent 行，三处使用点零额外请求；③agents 表加 source_agent_id 列：源信息已在 published_experts，加列要写 SQLite+PG 双迁移并保持同步，收益为零。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "done",
+      "tags": [
+        "octop",
+        "experts",
+        "dashboard",
+        "menu"
+      ],
+      "createdAt": 1796814986837,
+      "updatedAt": 1796815787961,
+      "summary": "提交 c4d067dc（feat(experts): bind pushed rail experts to the sidebar menu，19 files，+451/-8）已推 my（GitHub HTTPS 第 8 次重试成功），部署仓 E:/桌面/监理源文件/Octop main FF 到 c4d067dc，npx vite build 产出新入口 assets/index.CZpled_5.js，8088 重启后 /api/health ok=true agents_running=15。\n\n实现：后端 agents.py 的 _row_dict 新增 expert_source（由 published_expert_repo.get(row.published_expert_id).source_agent_id 回查，list_agents 用 _published_sources 批量算）；前端新增 layouts/scopedExpertNav.ts（SOURCE_NAV_KEYS write→onemind-write、check→onemind-review）、hooks/useScopedExpertNav.ts、pages/OneMind/ScopedExpertRedirect.tsx，两个 OneMind 页面改为解析本人副本后 Navigate，未命中回 fallback（/chat/write、/chat/check）。resolveSelectedKey / preserveChatOnHistoryNav / ChatSidebarPanel 各加一个可选 scopedAgentNavKeys 参数，让副本会话的菜单高亮、历史返回与右侧 rail 一致。\n\n生产 e2e（playwright，普通用户 13800138002/李四，真实 PG）：/onemind/write → /chat/CNEDHE（李四自己的智能编写副本），/onemind/review → /chat/C4SWHY（自己的智能审核副本），菜单对应项高亮；在 /chat/CNEDHE 点「历史对话」→ /chat；admin 访问 /onemind/write → /chat/write、/onemind/review → /chat/check（回退不变）。截图 E:/tmp/menu-04-highlight.png、menu-06-review-highlight.png。\n\n验证：npx tsc -b EXIT=0；定向 vitest 4 files/36 tests passed；eslint EXIT=0；ruff+mypy --strict 751 files 无问题；pytest tests/integration/test_published_experts.py + test_agents_list_scope.py → 16 passed/3 skipped；unit agents+api → 458 passed/10 skipped；pre-commit（make precommit）all checks passed。"
+    },
+    {
+      "id": "card-b4318f4d-24f0-4410-9aa9-200be9c81f5f",
+      "title": "修复：点历史对话后左侧菜单错位到被推送专家菜单",
+      "description": "用户 m12578：普通用户菜单停在智能问答等非 chat 页时点「历史对话」，菜单跳到智能审核；管理员也有类似现象。",
+      "rationale": "推送副本绑定菜单（c4d067dc）让 /chat 内部的自动 URL 改写第一次显形为菜单错位：改写丢弃 location.state，侧栏读不到历史对话标记，就按 scopedAgentNavKeys 点亮了该专家的菜单。",
+      "rejected": "否决在 resolveSelectedKey 里按 URL 形状猜（/chat/<id> 无 thread 归 chat）—— 会让从「智能编写」菜单进入 /chat/<copy> 时反向错位。也否决只在 Sidebar/MainLayout 的 navigate 上加 state，覆盖不到聊天页内部的改写。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "done",
+      "tags": [
+        "octop",
+        "dashboard",
+        "bug-fix"
+      ],
+      "createdAt": 1796825326751,
+      "updatedAt": 1796825884896,
+      "summary": "修复 m12578：/chat 页内部所有 URL 改写改走 railReplaceOptions(keepHistory)，历史对话入口标记（HISTORY_RAIL_STATE）不再丢失。\n\n代码：dashboard/src/pages/Chat/hooks/useChatNavigation.ts（新增 railReplaceOptions + historyRail 参数 + 四处改写，裸 /chat 用 fromHistoryMenu = !routeAgentId || historyRail）；dashboard/src/pages/Chat/hooks/useChatSessionActions.ts（handleNewChat / handleDeleteSession 带 navState）；dashboard/src/pages/Chat/index.tsx（传 historyRail、prefill 与 fork 导航带标记）。resolveSelectedKey / preserveChatOnHistoryNav 一行未改。\n\n验证：npx tsc -b EXIT=0；定向 vitest 6 files 47 tests passed（含新增 2 例）；eslint 4 文件 EXIT=0。\n\n提交 576e8073 fix(chat): keep the 历史对话 menu selected when the URL is rewritten（5 files, +172/-13，含 note .agents/notes/implemented/bug-fix/2026-12-09-history-rail-menu-highlight.md），pre-commit [all checks passed]；已推 my（c4d067dc..576e8073，第 1 次即成功）。\n\n部署：部署仓 E:/桌面/监理源文件/Octop FF 到 576e8073，npx vite build ✓ built in 1m 13s，产物 index.COGg-oIy.js 已生效（curl /index.html 确认），/api/health ok:true agents_running:15。\n\n生产 e2e（playwright，1440x900）：peer 从 /onemind/analysis、/bridge、/tasks、/onemind/qa 点历史对话 → 均 /chat 且高亮历史对话（修复前 /onemind/analysis 与 /bridge 会跳到 /chat/C4SWHY 高亮智能审核）；peer 从 /onemind/write → /chat/CNEDHE 高亮智能编写、/onemind/review → /chat/C4SWHY 高亮智能审核，两处点历史对话 → /chat 高亮历史对话。admin 9 条路径矩阵全部 /chat 高亮历史对话（/onemind/qa 恢复 /chat/main/thr_01M7SKGSW0C4K8W759G90Z6EQA）。admin rail 内选会话 → /chat/qa-chat/2fec15... 仍高亮历史对话。边界：直接粘 /chat/CNEDHE（无 state）→ 高亮智能编写，符合预期。截图 E:/tmp/nav-fix-_onemind_analysis.png、E:/tmp/nav-fix-_bridge.png。"
     }
   ]
 }
