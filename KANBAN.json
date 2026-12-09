@@ -598,6 +598,18 @@
       ],
       "createdAt": 1796532275954,
       "updatedAt": 1796540804705
+    },
+    {
+      "id": "card-690eb6da-52ac-4896-8f43-de1d29a64e25",
+      "title": "生产 8088 更新至 73178e7a 并重启",
+      "summary": "集成分支 FF 合并进部署仓 main（修复被 12-05 杂项 git init 误置的 core.bare=true 后），make build-frontend 通过（1m07s，PWA 99 entries），uv run octop run 重启生产服务：/api/health ok:true db:true users_loaded:3 agents_running:6。main 已推送 my（153503e2..73178e7a）。8089 测试实例已停。",
+      "rationale": "用户要求停 8089 并把集成分支合进部署仓重启 8088——生产此前停在 153503e2，缺隔离/expert_push/delete_user 两层级联修复。",
+      "rejected": "start-octop-pg.ps1 一键脚本——PS5.1 无 BOM UTF-8 中文路径按 GBK 解析，Push-Location 直接失败，绕过脚本手动执行同等步骤。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "done",
+      "tags": [],
+      "createdAt": 1796605685610,
+      "updatedAt": 1796605685610
     }
   ]
 }
