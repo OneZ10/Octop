@@ -204,6 +204,38 @@ def _push_index(server: Any, user_id: int, rows: list[Any]) -> dict[str, str | N
     return index
 
 
+def _published_sources(server: Any, rows: list[Any]) -> dict[str, str | None]:
+    """Map template ids used by *rows* to the source agent each template came from.
+
+    A pushed or installed copy keeps ``published_expert_id`` but not the source
+    agent, and the dashboard sidebar menu (智能编写 / 智能审核) is keyed by that
+    source. Resolving it here lets one agent listing carry everything the
+    sidebar needs to bind a copy to its menu.
+    """
+    expert_ids = {
+        str(row.published_expert_id) for row in rows if getattr(row, "published_expert_id", None)
+    }
+    if not expert_ids:
+        return {}
+    repo = getattr(getattr(server, "services", None), "published_expert_repo", None)
+    if repo is None:
+        return {}
+    index: dict[str, str | None] = {}
+    for expert_id in expert_ids:
+        published = repo.get(expert_id)
+        source = getattr(published, "source_agent_id", None) if published else None
+        index[expert_id] = str(source) if source else None
+    return index
+
+
+def _row_expert_source(server: Any, row: Any) -> str | None:
+    """Source agent id of the template *row* was installed from, if any."""
+    published_expert_id = getattr(row, "published_expert_id", None)
+    if not published_expert_id:
+        return None
+    return _published_sources(server, [row]).get(str(published_expert_id))
+
+
 def _row_dict(
     row: Any,
     *,
@@ -212,6 +244,7 @@ def _row_dict(
     bootstrap_pending: bool | None = None,
     server: Any | None = None,
     expert_push_id: str | None = None,
+    expert_source: str | None = None,
 ) -> dict[str, Any]:
     cfg = parse_config_json(row.config_json)
     public_cfg = {
@@ -252,6 +285,7 @@ def _row_dict(
         "knowledge_base_ids": id_list_from_row(row, "knowledge_base_ids"),
         "mcp_servers": _viewer_mcp_servers(row, viewer_user_id=viewer_user_id, server=server),
         "published_expert_id": row.published_expert_id,
+        "expert_source": expert_source,
         "welcome_message": welcome_from_row(row),
         "is_shared": bool(int(getattr(row, "is_shared", 0) or 0)),
         "is_owner": _same_user_id(row.user_id, viewer_user_id),
@@ -322,6 +356,7 @@ async def list_agents(
             owner = server.services.user_repo.get(uid)
             if owner is not None:
                 username_by_id[uid] = owner.username
+        sources = _published_sources(server, rows)
         payloads = [
             _row_dict(
                 r,
@@ -329,6 +364,9 @@ async def list_agents(
                 owner_username=username_by_id.get(r.user_id) if r.user_id is not None else None,
                 bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
                 server=server,
+                expert_source=sources.get(str(r.published_expert_id))
+                if getattr(r, "published_expert_id", None)
+                else None,
             )
             for r in rows
         ]
@@ -349,6 +387,7 @@ async def list_agents(
         owner = server.services.user_repo.get(row.user_id)
         if owner is not None:
             shared_owner_username_by_id[row.user_id] = owner.username
+    sources = _published_sources(server, rows)
     return _attach_viewer_stats(
         server,
         user.id,
@@ -362,6 +401,9 @@ async def list_agents(
                 bootstrap_pending=_bootstrap_pending_for(server, r.agent_id),
                 server=server,
                 expert_push_id=push_index.get(r.agent_id),
+                expert_source=sources.get(str(r.published_expert_id))
+                if getattr(r, "published_expert_id", None)
+                else None,
             )
             for r in rows
         ],
@@ -472,6 +514,7 @@ async def get_agent(
         owner_username=_owner_username(server, row),
         bootstrap_pending=_bootstrap_pending_for(server, agent_id),
         server=server,
+        expert_source=_row_expert_source(server, row),
     )
 
 
@@ -551,6 +594,7 @@ async def patch_agent(
         owner_username=user.username,
         bootstrap_pending=_bootstrap_pending_for(server, agent_id),
         server=server,
+        expert_source=_row_expert_source(server, row),
     )
 
 

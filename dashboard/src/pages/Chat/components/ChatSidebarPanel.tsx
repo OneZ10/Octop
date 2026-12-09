@@ -40,6 +40,12 @@ interface ChatSidebarPanelProps {
    * keeps listing every expert.
    */
   historyRail?: boolean;
+  /**
+   * Agent id → rail menu key for the viewer's own copies of 智能编写 / 智能审核.
+   * A pushed copy lives at /chat/<copy id>, so the scope above must recognise
+   * it the same way it recognises /chat/write and /chat/check.
+   */
+  scopedAgentNavKeys?: Record<string, string>;
   sessionsHasMore: boolean;
   sessionsLoadingMore: boolean;
   onLoadMoreSessions: () => void;
@@ -100,6 +106,7 @@ export default function ChatSidebarPanel({
   onSidebarResizeStart,
   layoutRail = false,
   navEmbedded = false,
+  scopedAgentNavKeys,
 }: ChatSidebarPanelProps) {
   const { t } = useTranslation();
 
@@ -133,8 +140,14 @@ export default function ChatSidebarPanel({
   // by the URL agent (routeAgentId), not the persisted active agent, so the
   // plain 历史对话 (/chat) menu still lists every expert after a write/check
   // chat instead of collapsing to the last-active one.
+  const onScopedRailMenu = Boolean(
+    routeAgentId &&
+      (routeAgentId === "write" ||
+        routeAgentId === "check" ||
+        scopedAgentNavKeys?.[routeAgentId]),
+  );
   const scopedHistoryAgents =
-    !historyRail && (routeAgentId === "write" || routeAgentId === "check")
+    !historyRail && onScopedRailMenu
       ? unifiedHistoryAgents.filter((a) => a.agent_id === routeAgentId)
       : unifiedHistoryAgents;
   const [onemindRefresh, setOnemindRefresh] = useState(0);

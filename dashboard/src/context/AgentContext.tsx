@@ -50,6 +50,12 @@ export interface OctopAgent extends AgentRuntimeApiFields {
   pushed_by_user_id?: number | null;
   /** Id of the push record backing this copy; null when the owner archived it. */
   expert_push_id?: string | null;
+  /**
+   * Source agent id of the published template this copy was installed from
+   * (e.g. "write", "check"). The left rail binds 智能编写 / 智能审核 to the
+   * user's own copy through it; null for every other expert.
+   */
+  expert_source?: string | null;
   name: string;
   description: string | null;
   persona_mbti: string | null;
@@ -216,6 +222,7 @@ export function agentsSnapshotEqual(
         a.bridge === b.bridge &&
         a.is_owner === b.is_owner &&
         a.is_shared === b.is_shared &&
+        a.expert_source === b.expert_source &&
         a.visibility === b.visibility &&
         a.bridge_connection_id === b.bridge_connection_id &&
         a.bridge_connection_name === b.bridge_connection_name &&

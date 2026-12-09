@@ -17,6 +17,7 @@ import { useCurrentUser, useSetCurrentUser } from "../hooks/useCurrentUser";
 import { useUpdateStatus } from "../hooks/useUpdateStatus";
 import { prefetchRoute } from "../routes/prefetch";
 import { useServerCapabilities } from "../hooks/useServerCapabilities";
+import { useScopedExpertNavIndex } from "../hooks/useScopedExpertNav";
 import { EXPAND_CHAT_RAIL_EVENT } from "../pages/Chat/chatRailEvents";
 import {
   CHAT_HISTORY_RAIL_ID,
@@ -428,6 +429,7 @@ export default function Sidebar({
   const setUser = useSetCurrentUser();
   const { hasUpdate } = useUpdateStatus();
   const { mobileEnabled } = useServerCapabilities();
+  const scopedAgentNavKeys = useScopedExpertNavIndex();
   const { layoutMode, minimalPane, setMinimalPane } = useLayoutMode();
   const isMinimal = layoutMode === "minimal";
   const onChatPath = isChatPath(location.pathname);
@@ -513,6 +515,7 @@ export default function Sidebar({
         window.location.pathname,
         path,
         isHistoryRailEntry(location.state),
+        scopedAgentNavKeys,
       )
     ) {
       if (isMobile) onToggle();

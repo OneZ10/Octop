@@ -193,6 +193,27 @@ describe("scoped chat history menu selection", () => {
     expect(resolveSelectedKey("/chat/check/thr-1", true)).toBe("chat");
   });
 
+  it("selects the owning menu on a pushed copy of a rail expert", () => {
+    // 智能编写 / 智能审核 are permanent menus, but the expert behind them is per
+    // user: a pushed copy lives at /chat/<copy id> and must keep its menu lit.
+    const copies = { "9KZZQ1": "onemind-write", CNEDHE: "onemind-review" };
+    expect(resolveSelectedKey("/chat/9KZZQ1", false, copies)).toBe(
+      "onemind-write",
+    );
+    expect(resolveSelectedKey("/chat/9KZZQ1/thr-1", false, copies)).toBe(
+      "onemind-write",
+    );
+    expect(resolveSelectedKey("/chat/CNEDHE/thr-1", false, copies)).toBe(
+      "onemind-review",
+    );
+    // Entered from 历史对话 the rail keeps its own selection.
+    expect(resolveSelectedKey("/chat/9KZZQ1/thr-1", true, copies)).toBe("chat");
+    // Copies outside the index stay on the history menu.
+    expect(resolveSelectedKey("/chat/main/thr-1", false, copies)).toBe("chat");
+    // Without an index the previous behaviour is untouched.
+    expect(resolveSelectedKey("/chat/9KZZQ1", false)).toBe("chat");
+  });
+
   it("ignores the history flag on unrelated paths", () => {
     expect(resolveSelectedKey("/experts", true)).toBe("experts");
     expect(resolveSelectedKey("/onemind/write", true)).toBe("onemind-write");

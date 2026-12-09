@@ -428,3 +428,53 @@ async def test_admin_cannot_publish_another_users_agent(
         json={"name": "Admin must not publish"},
     )
     assert published.status_code == 403, published.text
+
+
+async def test_pushed_copy_reports_its_source_expert(
+    env: tuple[Any, Any, dict[str, str]],
+) -> None:
+    """A pushed copy tells the dashboard which rail menu owns it.
+
+    智能编写 / 智能审核 are permanent left-rail menus whose expert is per user:
+    the client needs to know that a copy came from `write` / `check` to route
+    the menu at it, so every agent row carries `expert_source`.
+    """
+    client, _server, admin_auth = env
+    owner_auth, peer_auth, source_agent_id = (await _owner_and_peer(env))[2:]
+    users = (await client.get("/api/users", headers=admin_auth)).json()
+    peer_id = next(row["id"] for row in users if row["username"] == "publish_peer")
+
+    published = await client.post(
+        f"/api/agents/{source_agent_id}/publish-expert",
+        headers=owner_auth,
+        json={"name": "Rail expert published"},
+    )
+    assert published.status_code == 201, published.text
+    expert_id = published.json()["id"]
+    assert published.json()["source_agent_id"] == source_agent_id
+
+    # The publisher's own expert is not a copy and names no source.
+    own = await client.get(f"/api/agents/{source_agent_id}", headers=owner_auth)
+    assert own.status_code == 200, own.text
+    assert own.json()["expert_source"] is None
+
+    pushed = await client.post(
+        f"/api/experts/published/{expert_id}/push",
+        headers=admin_auth,
+        json={"audience": "user", "user_ids": [peer_id]},
+    )
+    assert pushed.status_code == 200, pushed.text
+    outcome = next(row for row in pushed.json()["outcomes"] if row["user_id"] == peer_id)
+    assert outcome["action"] == "created", outcome
+    copy_id = outcome["agent_id"]
+
+    listed = await client.get("/api/agents", headers=peer_auth)
+    assert listed.status_code == 200, listed.text
+    copy = next(row for row in listed.json() if row["agent_id"] == copy_id)
+    assert copy["expert_source"] == source_agent_id
+    assert copy["published_expert_id"] == expert_id
+    assert copy["pushed_by_user_id"] is not None
+
+    detail = await client.get(f"/api/agents/{copy_id}", headers=peer_auth)
+    assert detail.status_code == 200, detail.text
+    assert detail.json()["expert_source"] == source_agent_id

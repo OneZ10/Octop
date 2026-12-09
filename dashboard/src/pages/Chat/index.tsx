@@ -26,6 +26,7 @@ import {
   isHistoryRailEntry,
 } from "../../layouts/sidebarHistoryNav";
 import { useCurrentUser } from "../../hooks/useCurrentUser";
+import { useScopedExpertNavIndex } from "../../hooks/useScopedExpertNav";
 import { navAllowed, userCan } from "../../utils/permissions";
 import { useChat } from "./hooks/useChat";
 import { useSessions, fetchAndSyncSessionArtifacts } from "./hooks/useSessions";
@@ -143,10 +144,12 @@ function ChatPageInner() {
   // On the 历史对话 menu (incl. scoped write/check threads reached from its
   // rail): rail-initiated navigation keeps this flag so those threads do not
   // flip the sidebar to their own menus.
+  const scopedAgentNavKeys = useScopedExpertNavIndex();
   const historyRail =
     resolveSelectedKey(
       location.pathname,
       isHistoryRailEntry(location.state),
+      scopedAgentNavKeys,
     ) === "chat";
   prefetchVoiceConfig();
   const { agentId: routeAgentId, threadId } = useParams<{
@@ -1532,6 +1535,7 @@ function ChatPageInner() {
       resolvedAgentId={resolvedAgentId}
       routeAgentId={routeAgentId ?? null}
       historyRail={historyRail}
+      scopedAgentNavKeys={scopedAgentNavKeys}
       sessionsHasMore={sessionsHasMore}
       sessionsLoadingMore={sessionsLoadingMore}
       onLoadMoreSessions={handleLoadMoreSessions}

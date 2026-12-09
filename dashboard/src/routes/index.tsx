@@ -1,6 +1,8 @@
 import { lazy } from "react";
 import { Navigate, useLocation } from "react-router-dom";
 
+import { chatRouteAgentId } from "../layouts/scopedExpertNav";
+
 // Lazy-loaded pages — Common
 const ExpertsPage = lazy(() => import("../pages/Experts"));
 const CronJobsPage = lazy(() => import("../pages/Control/CronJobs"));
@@ -154,6 +156,7 @@ export function isPersonalizationPath(pathname: string): boolean {
 export function resolveSelectedKey(
   pathname: string,
   historyRail = false,
+  scopedAgentNavKeys?: Record<string, string>,
 ): string {
   // Exact match first. The scoped 智能编写 / 智能审核 menus claim only their
   // bare surface (/chat/write, /chat/check) and only when entered from their
@@ -163,6 +166,14 @@ export function resolveSelectedKey(
   if (exact) {
     const scopedChat = pathname === "/chat/write" || pathname === "/chat/check";
     if (!scopedChat || !historyRail) return exact;
+  }
+  // A pushed copy of a rail expert lives at /chat/<copy id>, so the menus above
+  // never match it. Claim those routes for the menu that owns the copy, unless
+  // the conversation was opened from the 历史对话 rail.
+  if (!historyRail) {
+    const copyId = chatRouteAgentId(pathname);
+    const copyNavKey = copyId ? scopedAgentNavKeys?.[copyId] : undefined;
+    if (copyNavKey) return copyNavKey;
   }
   // Longest prefix match so sub-pages keep their parent menu selected (e.g.
   // /personalization/tools stays on 个人中心). Threads of the scoped chat

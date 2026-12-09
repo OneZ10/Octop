@@ -8,6 +8,8 @@
  * not an open conversation — clicking 历史对话 there must navigate to the unified
  * ``/chat`` history view.
  */
+import { chatRouteAgentId } from "./scopedExpertNav";
+
 /** Location-state shape carrying the 历史对话 rail entry flag. */
 export interface HistoryRailLocationState {
   historyRail?: boolean;
@@ -27,6 +29,7 @@ export function preserveChatOnHistoryNav(
   pathname: string,
   targetPath: string,
   historyRail = false,
+  scopedAgentNavKeys?: Record<string, string>,
 ): boolean {
   if (targetPath !== "/chat") return false;
   if (!pathname.startsWith("/chat/")) return false;
@@ -34,6 +37,10 @@ export function preserveChatOnHistoryNav(
   // menu; clicking it again must keep the open conversation.
   if (historyRail && pathname.split("/").length >= 4) return true;
   const onScopedMenu =
-    pathname.startsWith("/chat/write") || pathname.startsWith("/chat/check");
+    pathname.startsWith("/chat/write") ||
+    pathname.startsWith("/chat/check") ||
+    // A pushed copy of a rail expert lives at /chat/<copy id>: it is the same
+    // scoped surface as /chat/write, so 历史对话 must navigate away from it.
+    Boolean(scopedAgentNavKeys?.[chatRouteAgentId(pathname) ?? ""]);
   return !onScopedMenu;
 }

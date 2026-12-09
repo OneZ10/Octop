@@ -84,6 +84,21 @@ describe("ChatSidebarPanel write/check rail scope", () => {
     expect(roster()).toEqual(["qa-chat", "bi-chat", "write", "check", "main"]);
   });
 
+  it("scopes to a pushed copy of a rail expert", () => {
+    // A pushed copy lives at /chat/<copy id>; its rail is the same scoped
+    // surface as /chat/write, so it must collapse to the copy itself.
+    render(
+      <ChatSidebarPanel
+        {...baseProps}
+        agents={[...AGENTS, agent("9KZZQ1")]}
+        resolvedAgentId="9KZZQ1"
+        routeAgentId="9KZZQ1"
+        scopedAgentNavKeys={{ "9KZZQ1": "onemind-write" }}
+      />,
+    );
+    expect(roster()).toEqual(["9KZZQ1"]);
+  });
+
   it("lists every expert for a write/check thread opened from the history rail", () => {
     // URL says /chat/write/<thread>, but the user came from 历史对话: the rail
     // must keep showing every expert instead of collapsing to write/check.

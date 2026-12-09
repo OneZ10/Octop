@@ -32,6 +32,26 @@ describe("preserveChatOnHistoryNav", () => {
     expect(preserveChatOnHistoryNav("/chat/check", "/chat", true)).toBe(false);
   });
 
+  it("navigates to /chat from a pushed copy of a rail expert", () => {
+    // A pushed copy lives at /chat/<copy id>; it is the same scoped surface as
+    // /chat/write, so the 历史对话 menu must still leave it.
+    const copies = { "9KZZQ1": "onemind-write", CNEDHE: "onemind-review" };
+    expect(
+      preserveChatOnHistoryNav("/chat/9KZZQ1", "/chat", false, copies),
+    ).toBe(false);
+    expect(
+      preserveChatOnHistoryNav("/chat/9KZZQ1/thr-1", "/chat", false, copies),
+    ).toBe(false);
+    // A copy thread opened from the history rail keeps the conversation.
+    expect(
+      preserveChatOnHistoryNav("/chat/CNEDHE/thr-1", "/chat", true, copies),
+    ).toBe(true);
+    // Other experts are untouched by the index.
+    expect(
+      preserveChatOnHistoryNav("/chat/main/thr-1", "/chat", false, copies),
+    ).toBe(true);
+  });
+
   it("does not preserve outside /chat/<agent> paths or for other targets", () => {
     expect(preserveChatOnHistoryNav("/chat", "/chat")).toBe(false);
     expect(preserveChatOnHistoryNav("/experts", "/chat")).toBe(false);

@@ -34,6 +34,7 @@ import RequirePermission from "../../components/RequirePermission";
 import { routeNeedsPermission } from "../../utils/permissions";
 import { useLayoutMode } from "../../context/LayoutModeContext";
 import { useDashboardPushToast } from "../../hooks/useDashboardPushToast";
+import { useScopedExpertNavIndex } from "../../hooks/useScopedExpertNav";
 import { useRailShortcuts } from "../../hooks/useRailShortcuts";
 import { DESKTOP_CHROME_HEIGHT } from "../../utils/desktopChrome";
 
@@ -60,9 +61,11 @@ export default function MainLayout() {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const currentPath = location.pathname;
+  const scopedAgentNavKeys = useScopedExpertNavIndex();
   const selectedKey = resolveSelectedKey(
     currentPath,
     isHistoryRailEntry(location.state),
+    scopedAgentNavKeys,
   );
   const isMobile = useIsMobile();
   const { layoutMode } = useLayoutMode();
