@@ -663,6 +663,23 @@
       "createdAt": 1796825326751,
       "updatedAt": 1796825884896,
       "summary": "修复 m12578：/chat 页内部所有 URL 改写改走 railReplaceOptions(keepHistory)，历史对话入口标记（HISTORY_RAIL_STATE）不再丢失。\n\n代码：dashboard/src/pages/Chat/hooks/useChatNavigation.ts（新增 railReplaceOptions + historyRail 参数 + 四处改写，裸 /chat 用 fromHistoryMenu = !routeAgentId || historyRail）；dashboard/src/pages/Chat/hooks/useChatSessionActions.ts（handleNewChat / handleDeleteSession 带 navState）；dashboard/src/pages/Chat/index.tsx（传 historyRail、prefill 与 fork 导航带标记）。resolveSelectedKey / preserveChatOnHistoryNav 一行未改。\n\n验证：npx tsc -b EXIT=0；定向 vitest 6 files 47 tests passed（含新增 2 例）；eslint 4 文件 EXIT=0。\n\n提交 576e8073 fix(chat): keep the 历史对话 menu selected when the URL is rewritten（5 files, +172/-13，含 note .agents/notes/implemented/bug-fix/2026-12-09-history-rail-menu-highlight.md），pre-commit [all checks passed]；已推 my（c4d067dc..576e8073，第 1 次即成功）。\n\n部署：部署仓 E:/桌面/监理源文件/Octop FF 到 576e8073，npx vite build ✓ built in 1m 13s，产物 index.COGg-oIy.js 已生效（curl /index.html 确认），/api/health ok:true agents_running:15。\n\n生产 e2e（playwright，1440x900）：peer 从 /onemind/analysis、/bridge、/tasks、/onemind/qa 点历史对话 → 均 /chat 且高亮历史对话（修复前 /onemind/analysis 与 /bridge 会跳到 /chat/C4SWHY 高亮智能审核）；peer 从 /onemind/write → /chat/CNEDHE 高亮智能编写、/onemind/review → /chat/C4SWHY 高亮智能审核，两处点历史对话 → /chat 高亮历史对话。admin 9 条路径矩阵全部 /chat 高亮历史对话（/onemind/qa 恢复 /chat/main/thr_01M7SKGSW0C4K8W759G90Z6EQA）。admin rail 内选会话 → /chat/qa-chat/2fec15... 仍高亮历史对话。边界：直接粘 /chat/CNEDHE（无 state）→ 高亮智能编写，符合预期。截图 E:/tmp/nav-fix-_onemind_analysis.png、E:/tmp/nav-fix-_bridge.png。"
+    },
+    {
+      "id": "card-1d3e8630-13fa-4bb1-82a4-e1b459df49af",
+      "title": "历史对话侧栏专家固定顺序：知识库问答→智能问数→智能编写→智能审核",
+      "description": "m12586：管理员与普通用户的「历史对话」菜单里，四个常驻专家固定排在最前，后续新增专家继续往后排；推送副本按 expert_source 归位。",
+      "rationale": "侧栏顺序原本完全由 pin + recent 排序决定，四项常驻专家位置随最近使用漂移，普通用户的推送副本更因 id 不同而散落。用户要求固定顺序以保证管理员与普通用户看到一致的信息架构。",
+      "rejected": "继续用 ChatSidebarPanel 内联 prio 数组（只看 agent_id，副本全落 99，且会被 SessionList/MinimalAgentSessionNav 的 pin/recent 覆盖）；在 AgentContext 全局重排 agents（影响 @提及/选择器等所有消费方）；让 pin 优先于 rail 顺序（与用户明确要求的固定顺序冲突）；按副本 id 维护映射表（每推送一次新增 id，而 expert_source 已能唯一归属）。",
+      "sourceSessionId": "session-b4a5e33a-0bb7-43f4-b013-90d51c5380b2",
+      "status": "done",
+      "tags": [
+        "octop",
+        "dashboard",
+        "experts"
+      ],
+      "createdAt": 1796890241621,
+      "updatedAt": 1796892341969,
+      "summary": "新增 dashboard/src/pages/Chat/utils/railExpertOrder.ts（RAIL_EXPERT_ORDER = [\"qa-chat\",\"bi-chat\",\"write\",\"check\"]、railExpertRank、sortByRailExpertOrder）；sortExpertsByPin 增加可选第四参 railRank，SessionList.tsx / MinimalAgentSessionNav.tsx 的排序调用全部传入 railExpertRank（Minimal 的 preserveOrder 分支改走 sortByRailExpertOrder）；ChatSidebarPanel.tsx 删除内联 prio 数组改用 sortByRailExpertOrder。副本按 expert_source 归位，无需按副本 id 维护映射。\n\n验证：cd dashboard && npx tsc -b → EXIT=0；npx eslint 6 文件 → 0 error；npx prettier --write 已格式化；npx vitest run railExpertOrder.test.ts + ChatSidebarPanel.scope/edge → 3 files / 11 tests passed。提交 895c7a41（7 files, +207/-18，pre-commit [pre-commit] all checks passed），已推 my（576e8073..895c7a41，GitHub 443 第 10 次才成功），部署仓 E:/桌面/监理源文件/Octop FF 到 895c7a41 + npx vite build → 线上入口 assets/index.D_Fjb4rt.js。\n\n生产 e2e（8088 + PG，playwright）：\n· ADMIN /chat 侧栏顺序 = 知识库问答、智能问数、智能编写、智能审核、小通·通用助手、运维工程师 Ops；\n· PEER（李四） = 知识库问答、知识库问答、智能问数、智能问数、智能编写、智能审核、小通·通用助手，与 /api/agents 按 railExpertRank 计算的期望序列逐项一致（副本 41906Z→qa-chat、FKWE5H→bi-chat、CNEDHE→write、C4SWHY→check）；\n· 进 /onemind/review 再回 /chat，顺序不变（DOM2 与 DOM1 相同）；\n· pin 非 rail 专家（octop:pinned-experts:3=[\"WAR32E\"]）后四强仍在前；\n· 回归矩阵：PEER /onemind/qa、/onemind/analysis、/bridge、/tasks、/onemind/write、/onemind/review 点历史对话全部高亮「历史对话」（/tasks 落到 /chat/41906Z 是既有的「恢复最后使用专家会话」行为，用 preset=main/qa-chat 对照实验同样如此，与排序无关）；ADMIN 六条路径同样正确。\n截图 E:/tmp/rail-dom2.png、rail-admin.png、rail-peer-order.png、rail-pinned.png。"
     }
   ]
 }
