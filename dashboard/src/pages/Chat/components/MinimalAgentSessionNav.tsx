@@ -37,6 +37,10 @@ import { usePinnedExperts } from "../hooks/usePinnedExperts";
 import { useSessionWorkIds } from "../hooks/useSessionWorkIds";
 import { sortExpertsByPin } from "../utils/pinnedExpertsPrefs";
 import {
+  railExpertRank,
+  sortByRailExpertOrder,
+} from "../utils/railExpertOrder";
+import {
   initialChatNavScope,
   matchesChatNavScope,
   type ChatNavScope,
@@ -434,16 +438,19 @@ export default function MinimalAgentSessionNav({
     useHiddenSharedExperts();
   const hiddenAgents = useMemo(
     () =>
-      sortExpertsByPin(pickHidden(agents), pinnedIds, sortMode).filter(
-        (agent) => matchesChatNavScope(agent, navScope),
-      ),
+      sortExpertsByPin(
+        pickHidden(agents),
+        pinnedIds,
+        sortMode,
+        railExpertRank,
+      ).filter((agent) => matchesChatNavScope(agent, navScope)),
     [agents, pickHidden, pinnedIds, navScope, sortMode],
   );
   const sortedAgents = useMemo(() => {
     const visible = filterVisible(agents);
     const ordered = preserveOrder
-      ? visible
-      : sortExpertsByPin(visible, pinnedIds, sortMode);
+      ? sortByRailExpertOrder(visible)
+      : sortExpertsByPin(visible, pinnedIds, sortMode, railExpertRank);
     return ordered.filter((agent) => matchesChatNavScope(agent, navScope));
   }, [agents, filterVisible, pinnedIds, navScope, preserveOrder, sortMode]);
   const searching = searchQuery.trim().length > 0;

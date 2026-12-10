@@ -5,6 +5,7 @@ import SessionList from "./SessionList";
 import MinimalAgentSessionNav from "./MinimalAgentSessionNav";
 import { onemindThreadsApi } from "../../../api/modules/onemindThreads";
 import { sortSessions, type Session } from "../hooks/useSessions";
+import { sortByRailExpertOrder } from "../utils/railExpertOrder";
 import type { OctopAgent } from "../../../context/AgentContext";
 import RailEdgeControl from "../../../components/RailEdgeControl";
 import { EXPAND_CHAT_RAIL_EVENT } from "../chatRailEvents";
@@ -129,13 +130,10 @@ export default function ChatSidebarPanel({
     isMacPlatform(),
   )})`;
 
-  // One unified expert menu: OneMind qa/bi first, then write/check, then rest.
-  const unifiedHistoryAgents = [...agents].sort((a, b) => {
-    const prio = ["qa-chat", "bi-chat", "write", "check"];
-    const ia = prio.indexOf(a.agent_id);
-    const ib = prio.indexOf(b.agent_id);
-    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
-  });
+  // One unified expert menu: 知识库问答, 智能问数, 智能编写, 智能审核, then the
+  // rest. Rail experts keep this fixed order; a pushed copy ranks where its
+  // source expert ranks (see utils/railExpertOrder).
+  const unifiedHistoryAgents = sortByRailExpertOrder(agents);
   // C10: the write/check menus scope the rail to their own expert only. Scope
   // by the URL agent (routeAgentId), not the persisted active agent, so the
   // plain 历史对话 (/chat) menu still lists every expert after a write/check

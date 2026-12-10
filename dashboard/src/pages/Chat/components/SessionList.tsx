@@ -51,6 +51,7 @@ import {
   matchesNavQuery,
 } from "../utils/navSessionSearch";
 import { sortExpertsByPin } from "../utils/pinnedExpertsPrefs";
+import { railExpertRank } from "../utils/railExpertOrder";
 import {
   initialChatNavScope,
   matchesChatNavScope,
@@ -671,17 +672,23 @@ export default function SessionList({
 
   const hiddenAgents = useMemo(
     () =>
-      sortExpertsByPin(pickHidden(agents), pinnedIds, sortMode).filter(
-        (agent) => matchesChatNavScope(agent, navScope),
-      ),
+      sortExpertsByPin(
+        pickHidden(agents),
+        pinnedIds,
+        sortMode,
+        railExpertRank,
+      ).filter((agent) => matchesChatNavScope(agent, navScope)),
     [agents, pickHidden, pinnedIds, navScope, sortMode],
   );
 
   const sortedAgents = useMemo(() => {
     const visible = filterVisible(agents);
-    return sortExpertsByPin(visible, pinnedIds, sortMode).filter((agent) =>
-      matchesChatNavScope(agent, navScope),
-    );
+    return sortExpertsByPin(
+      visible,
+      pinnedIds,
+      sortMode,
+      railExpertRank,
+    ).filter((agent) => matchesChatNavScope(agent, navScope));
   }, [agents, filterVisible, pinnedIds, navScope, sortMode]);
 
   const expandedAgentId = useMemo(() => {

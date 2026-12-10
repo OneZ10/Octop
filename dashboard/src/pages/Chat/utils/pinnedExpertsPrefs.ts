@@ -135,17 +135,32 @@ function compareCreated<T extends SortableExpert>(
 /**
  * Pinned experts first (pin order), then the chosen order.
  * Recent chats float up; experts with no turns stay behind them, newest id first.
+ *
+ * `railRank` pins the fixed-order rail experts (see `utils/railExpertOrder`)
+ * ahead of the pin/recent groups: the 历史对话 rail must always read
+ * 知识库问答 → 智能问数 → 智能编写 → 智能审核 → the rest. Omit it for any nav
+ * that keeps the plain pin/recent order.
  */
 export function sortExpertsByPin<T extends SortableExpert>(
   agents: readonly T[],
   pinnedIds: readonly string[],
   mode: ExpertSortMode = "recent",
+  railRank?: (agent: T) => number | null,
 ): T[] {
   const rank = new Map<string, number>();
   pinnedIds.forEach((id, index) => {
     if (!rank.has(id)) rank.set(id, index);
   });
   return [...agents].sort((a, b) => {
+    if (railRank) {
+      const aRail = railRank(a);
+      const bRail = railRank(b);
+      if (aRail !== bRail) {
+        if (aRail == null) return 1;
+        if (bRail == null) return -1;
+        return aRail - bRail;
+      }
+    }
     const aRank = rank.get(a.agent_id);
     const bRank = rank.get(b.agent_id);
     const aPinned = aRank != null;
